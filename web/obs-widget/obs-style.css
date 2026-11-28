@@ -256,3 +256,331 @@ body {
 .hidden {
   display: none !important;
 }
+
+/* ------------------------------------------------------------------ */
+/* Style variants                                                      */
+/* Scoped by body[data-style], set from ?style= in obs-script.js.      */
+/* The rules above are the "classic" baseline.                         */
+/* ------------------------------------------------------------------ */
+
+.hero-bg {
+  display: none;
+}
+
+/* Minimal: one line, no art, no times, hairline progress bar. */
+body[data-style="minimal"] {
+  width: 640px;
+  height: 92px;
+}
+
+body[data-style="minimal"] .widget-container {
+  padding: 0 20px;
+  overflow: hidden;
+  border-radius: 12px;
+  border-color: rgba(255, 255, 255, 0.08);
+  background: rgba(12, 12, 14, 0.72);
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.35);
+  backdrop-filter: none;
+}
+
+body[data-style="minimal"] .album-art,
+body[data-style="minimal"] .album-name,
+body[data-style="minimal"] .time-info,
+body[data-style="minimal"] .lyric-line {
+  display: none;
+}
+
+body[data-style="minimal"] .info-container {
+  height: auto;
+  width: 100%;
+  padding-right: 40px;
+}
+
+body[data-style="minimal"] .text-info {
+  flex-direction: row;
+  align-items: baseline;
+  gap: 10px;
+  overflow: visible;
+  padding-bottom: 0;
+}
+
+body[data-style="minimal"] .song-title {
+  order: 2;
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 0;
+  font-size: 1.55rem;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+body[data-style="minimal"] .artist-name {
+  order: 1;
+  flex: 0 1 auto;
+  width: auto;
+  min-width: 0;
+  max-width: 45%;
+  margin: 0;
+  font-size: 1.55rem;
+  font-weight: 400;
+  line-height: 1.3;
+  color: rgba(255, 255, 255, 0.6);
+}
+
+body[data-style="minimal"] .artist-name::after {
+  content: "\00B7";
+  margin-left: 10px;
+  color: rgba(255, 255, 255, 0.35);
+}
+
+body[data-style="minimal"] .artist-name.empty {
+  display: none;
+}
+
+body[data-style="minimal"] .artist-name .marquee-wrapper {
+  display: block;
+  max-width: 100%;
+  padding-right: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+body[data-style="minimal"] .artist-name.marquee-active .marquee-wrapper {
+  animation: none;
+}
+
+body[data-style="minimal"] .artist-name.marquee-active .marquee-wrapper::after {
+  content: none;
+}
+
+body[data-style="minimal"] .progress-section {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  margin: 0;
+}
+
+body[data-style="minimal"] .progress-bar-bg {
+  height: 3px;
+  border-radius: 0;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+body[data-style="minimal"] .progress-bar-fill {
+  border-radius: 0;
+}
+
+body[data-style="minimal"] .source-badge {
+  top: 50%;
+  right: 14px;
+  width: 20px;
+  height: 20px;
+  font-size: 11px;
+  background: transparent;
+  transform: translateY(-50%);
+}
+
+body[data-style="minimal"] .source-badge.spotify {
+  color: #1db954;
+}
+
+body[data-style="minimal"] .source-badge.soundcloud {
+  color: #ff5500;
+}
+
+/* Compact: small art, title + artist, progress tucked under the text. */
+body[data-style="compact"] {
+  width: 440px;
+  height: 100px;
+}
+
+body[data-style="compact"] .widget-container {
+  padding: 14px 16px;
+  border-radius: 14px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4);
+}
+
+body[data-style="compact"] .album-art {
+  width: 72px;
+  height: 72px;
+  margin-right: 14px;
+  border-radius: 10px;
+}
+
+body[data-style="compact"] .album-name,
+body[data-style="compact"] .time-info,
+body[data-style="compact"] .lyric-line {
+  display: none;
+}
+
+body[data-style="compact"] .info-container {
+  height: 72px;
+  justify-content: center;
+  gap: 6px;
+  padding-right: 36px;
+}
+
+body[data-style="compact"] .song-title {
+  font-size: 1.12rem;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+body[data-style="compact"] .artist-name {
+  margin: 0;
+  font-size: 0.92rem;
+  line-height: 1.3;
+  color: rgba(255, 255, 255, 0.65);
+}
+
+body[data-style="compact"] .progress-section {
+  margin-top: 0;
+}
+
+body[data-style="compact"] .progress-bar-bg {
+  height: 4px;
+  margin-top: 8px;
+}
+
+body[data-style="compact"] .source-badge {
+  top: 10px;
+  right: 12px;
+  width: 20px;
+  height: 20px;
+  font-size: 10px;
+}
+
+/* Hero: full-bleed blurred art, large text, progress along the bottom. */
+body[data-style="hero"] {
+  /* Follow the browser source size so a shorter source can't clip the
+     progress bar, but never grow past the intended 1280x240 banner. */
+  width: min(100vw, 1280px);
+  height: min(100vh, 240px);
+  overflow: hidden;
+}
+
+body[data-style="hero"] .widget-container {
+  align-items: flex-start;
+  overflow: hidden;
+  padding: 14px 20px 33px;
+  border-radius: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(8, 8, 10, 0.92);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
+  backdrop-filter: none;
+}
+
+body[data-style="hero"] .hero-bg {
+  display: block;
+  position: absolute;
+  inset: -12%;
+  z-index: 0;
+  background-position: center;
+  background-size: cover;
+  filter: blur(46px) saturate(1.6) brightness(0.6);
+  transform: scale(1.12);
+  pointer-events: none;
+}
+
+body[data-style="hero"] .widget-container::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: linear-gradient(
+    90deg,
+    rgba(0, 0, 0, 0.72),
+    rgba(0, 0, 0, 0.32) 60%,
+    rgba(0, 0, 0, 0.55)
+  );
+  pointer-events: none;
+}
+
+body[data-style="hero"] .album-art,
+body[data-style="hero"] .text-info,
+body[data-style="hero"] .progress-section {
+  position: relative;
+  z-index: 2;
+}
+
+body[data-style="hero"] .album-art {
+  width: 140px;
+  height: 140px;
+  margin-right: 30px;
+  border-radius: 12px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55);
+}
+
+body[data-style="hero"] .info-container {
+  height: 140px;
+  justify-content: center;
+  gap: 8px;
+  padding-right: 70px;
+}
+
+body[data-style="hero"] .song-title {
+  font-size: 2.5rem;
+  font-weight: 800;
+  line-height: 1.15;
+}
+
+body[data-style="hero"] .artist-name {
+  margin: 0;
+  font-size: 1.35rem;
+  line-height: 1.3;
+  color: rgba(255, 255, 255, 0.78);
+}
+
+body[data-style="hero"] .album-name,
+body[data-style="hero"] .lyric-line {
+  display: none;
+}
+
+body[data-style="hero"] .progress-section {
+  position: absolute;
+  left: 20px;
+  right: 20px;
+  bottom: 16px;
+  width: auto;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+}
+
+/* Fold the two times into the bar row: current time, bar, total time. */
+body[data-style="hero"] .time-info {
+  display: contents;
+  margin: 0;
+  font-size: 0.8rem;
+  letter-spacing: 0.04em;
+  color: rgba(255, 255, 255, 0.7);
+}
+
+body[data-style="hero"] #currentTime {
+  order: 1;
+}
+
+body[data-style="hero"] #totalTime {
+  order: 3;
+}
+
+body[data-style="hero"] .progress-bar-bg {
+  order: 2;
+  flex: 1;
+  width: auto;
+  min-width: 0;
+  height: 4px;
+  background: rgba(255, 255, 255, 0.18);
+}
+
+body[data-style="hero"] .source-badge {
+  top: 18px;
+  right: 20px;
+  width: 34px;
+  height: 34px;
+  font-size: 16px;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
+}

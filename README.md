@@ -42,6 +42,8 @@ No config migration is needed: an existing `data/config.json` keeps working and 
 | Admin panel | `http://localhost:8888/admin` |
 | OBS widget  | `http://localhost:8888/obs`   |
 
+The OBS widget ships four layouts: `classic` (default), `minimal`, `compact`, and `hero`. Append `?style=minimal` (or `compact` / `hero`) to the widget URL, for example `http://localhost:8888/obs/?style=hero`.
+
 Configure the Spotify extension from the profile menu → **Remote Config** (set host/port at runtime, no file editing needed).
 
 > **Note:** Album art is shown exactly as Spotify/SoundCloud provide it. If you're streaming this on OBS and want to be careful, there's a **Show Album Art** toggle in the admin panel.

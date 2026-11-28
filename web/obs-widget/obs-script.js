@@ -1,4 +1,16 @@
-const DISABLE_LYRICS = new URLSearchParams(window.location.search).get("disableLyrics") === "true";
+const params = new URLSearchParams(window.location.search);
+
+// Layout variants. Only "classic" shows lyrics today, so the other styles skip
+// the per-frame karaoke work entirely.
+const STYLES = ["classic", "minimal", "compact", "hero"];
+const requestedStyle = (params.get("style") || "").toLowerCase();
+const STYLE = STYLES.includes(requestedStyle) ? requestedStyle : "classic";
+if (requestedStyle && !STYLES.includes(requestedStyle)) {
+  console.warn(`Unknown OBS widget style "${requestedStyle}", using classic.`);
+}
+document.body.dataset.style = STYLE;
+
+const DISABLE_LYRICS = STYLE !== "classic" || params.get("disableLyrics") === "true";
 
 let ws;
 let currentSource = null;
@@ -56,6 +68,7 @@ const elements = {
   textInfo: document.querySelector('.text-info'),
   progressSection: document.querySelector('.progress-section'),
   sourceBadge: document.getElementById('sourceBadge'),
+  heroBg: document.getElementById('heroBg'),
 };
 
 const lyricsState = {
@@ -105,6 +118,13 @@ function updateDynamicColors(img) {
     b = Math.min(255, Math.round(b * scale));
   }
   elements.container.style.background = `rgba(${Math.floor(r * 0.4)}, ${Math.floor(g * 0.4)}, ${Math.floor(b * 0.4)}, 0.65)`;
+}
+
+function updateHeroBackground(url) {
+  if (STYLE !== 'hero' || !elements.heroBg) return;
+  // Strip quotes/backslashes so a hostile cover URL can't break out of url().
+  const safeUrl = url ? url.replace(/["\\\n\r]/g, '') : '';
+  elements.heroBg.style.backgroundImage = safeUrl ? `url("${safeUrl}")` : 'none';
 }
 
 let lyricSwapTimer = null;
@@ -238,15 +258,20 @@ function updateDisplay() {
   updateMarquee(elements.songTitle, title || 'No song playing');
   updateMarquee(elements.artistName, artist || '');
   updateMarquee(elements.albumName, album || '');
+  // The minimal layout puts artist and title on one line; hide the separator
+  // when a source has no artist instead of leaving a dangling dot.
+  elements.artistName.classList.toggle('empty', !artist);
 
   if (imgUrl && elements.albumArt.src !== imgUrl) {
     elements.albumArt.crossOrigin = 'Anonymous';
     elements.albumArt.onload = () => updateDynamicColors(elements.albumArt);
     elements.albumArt.src = imgUrl;
     elements.albumArt.style.display = '';
+    updateHeroBackground(imgUrl);
   } else if (!imgUrl) {
     // display:none collapses the 275px art box so text uses the full width.
     elements.albumArt.style.display = 'none';
+    updateHeroBackground('');
   }
 
   if (source !== 'spotify') {
