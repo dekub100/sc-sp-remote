@@ -6,6 +6,7 @@ const ui = {
   configForm: document.getElementById('config-form'),
   configStatus: document.getElementById('config-status'),
   saveBtn: document.getElementById('save-btn'),
+  resetBtn: document.getElementById('reset-btn'),
   logList: document.getElementById('log-list'),
   refreshLogsBtn: document.getElementById('refresh-logs-btn'),
   logViewer: document.getElementById('log-viewer'),
@@ -24,11 +25,15 @@ function switchTab(name) {
   if (name === 'logs') loadLogs();
 }
 
+ui.tabs.forEach(tab => {
+  tab.addEventListener('click', () => switchTab(tab.dataset.tab));
+});
+
 async function loadConfig() {
   try {
     const res = await fetch(`${API}/api/admin/config`);
     if (!res.ok) {
-      showConfigStatus('Error loading config: HTTP ' + res.status, 'error');
+      showConfigStatus('error loading config: http ' + res.status, 'error');
       return;
     }
     const cfg = await res.json();
@@ -51,20 +56,20 @@ async function loadConfig() {
     document.getElementById('cfg-progress-delta').value = cfg.spicetifyProgressDeltaThresholdMs;
     document.getElementById('cfg-command-feedback').value = cfg.spicetifyCommandFeedbackDelayMs;
   } catch (e) {
-    showConfigStatus('Error loading config: ' + e.message, 'error');
+    showConfigStatus('error loading config: ' + e.message, 'error');
   }
 }
 
 function showConfigStatus(msg, type) {
   ui.configStatus.textContent = msg;
-  ui.configStatus.className = type;
-  setTimeout(() => { ui.configStatus.textContent = ''; ui.configStatus.className = ''; }, 4000);
+  ui.configStatus.className = 'status ' + type;
+  setTimeout(() => { ui.configStatus.textContent = ''; ui.configStatus.className = 'status'; }, 4000);
 }
 
 async function saveConfig(e) {
   e.preventDefault();
   ui.saveBtn.disabled = true;
-  ui.saveBtn.value = '  ~~ Saving... ~~  ';
+  ui.saveBtn.textContent = 'saving...';
 
   const payload = {
     port: parseInt(document.getElementById('cfg-port').value),
@@ -96,18 +101,18 @@ async function saveConfig(e) {
       const restart = Array.isArray(data.restartRequired) ? data.restartRequired : [];
       showConfigStatus(
         restart.length
-          ? '~~ Saved. Restart the server to apply: ' + restart.join(', ') + ' ~~'
-          : '~~ Config saved and applied. ~~',
+          ? 'saved. restart to apply: ' + restart.join(', ')
+          : 'saved.',
         'success'
       );
     } else {
-      showConfigStatus('Error: ' + (data.error || 'Save failed'), 'error');
+      showConfigStatus('error: ' + (data.error || 'save failed'), 'error');
     }
   } catch (e) {
-    showConfigStatus('Error: ' + e.message, 'error');
+    showConfigStatus('error: ' + e.message, 'error');
   } finally {
     ui.saveBtn.disabled = false;
-    ui.saveBtn.value = '  ~~ Save Config ~~  ';
+    ui.saveBtn.textContent = 'save';
   }
 }
 
@@ -123,13 +128,13 @@ async function loadLogs() {
   try {
     const res = await fetch(`${API}/api/admin/logs`);
     if (!res.ok) {
-      showLogMessage('Error loading logs: HTTP ' + res.status, 'error');
+      showLogMessage('error loading logs: http ' + res.status, 'error');
       return;
     }
     const data = await res.json();
     renderLogList(data.logs || []);
   } catch (e) {
-    showLogMessage('Error loading logs: ' + e.message, 'error');
+    showLogMessage('error loading logs: ' + e.message, 'error');
   }
 }
 
@@ -138,7 +143,7 @@ function renderLogList(logs) {
   // parsed as HTML.
   ui.logList.replaceChildren();
   if (!logs.length) {
-    showLogMessage('No log files found :(', 'empty');
+    showLogMessage('no log files found.', 'empty');
     return;
   }
 
@@ -156,7 +161,7 @@ function renderLogList(logs) {
 
     const meta = document.createElement('span');
     meta.className = 'log-meta';
-    meta.textContent = size + ' | ' + date.toLocaleString();
+    meta.textContent = size + ' · ' + date.toLocaleString();
 
     item.append(name, meta);
     item.addEventListener('click', () => openLog(log.name));
@@ -166,7 +171,7 @@ function renderLogList(logs) {
 
 async function openLog(filename) {
   ui.logViewerTitle.textContent = filename;
-  ui.logContent.textContent = 'Loading...';
+  ui.logContent.textContent = 'loading...';
   ui.logViewer.classList.remove('hidden');
 
   try {
@@ -175,31 +180,32 @@ async function openLog(filename) {
     ui.logContent.textContent = text;
     ui.logContent.scrollTop = ui.logContent.scrollHeight;
   } catch (e) {
-    ui.logContent.textContent = 'Error: ' + e.message;
+    ui.logContent.textContent = 'error: ' + e.message;
   }
 }
 
 ui.refreshLogsBtn.addEventListener('click', loadLogs);
 ui.closeLogBtn.addEventListener('click', () => ui.logViewer.classList.add('hidden'));
 ui.configForm.addEventListener('submit', saveConfig);
+ui.resetBtn.addEventListener('click', loadConfig);
 
 document.getElementById('mxm-token-btn').addEventListener('click', async (e) => {
   const btn = e.target;
   btn.disabled = true;
-  btn.value = '  ~~ Refreshing... ~~  ';
+  btn.textContent = 'refreshing...';
   try {
     const res = await fetch(`${API}/api/admin/lyrics/musixmatch-token`, { method: 'POST' });
     const data = await res.json();
     if (res.ok) {
-      showConfigStatus('~~ Musixmatch token refreshed (' + data.tokenPreview + ') ~~', 'success');
+      showConfigStatus('token refreshed (' + data.tokenPreview + ')', 'success');
     } else {
-      showConfigStatus('Error: ' + (data.error || 'Token refresh failed'), 'error');
+      showConfigStatus('error: ' + (data.error || 'token refresh failed'), 'error');
     }
   } catch (e) {
-    showConfigStatus('Error: ' + e.message, 'error');
+    showConfigStatus('error: ' + e.message, 'error');
   } finally {
     btn.disabled = false;
-    btn.value = '  ~~ Refresh Token ~~  ';
+    btn.textContent = 'refresh token';
   }
 });
 

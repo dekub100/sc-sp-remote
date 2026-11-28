@@ -1,388 +1,372 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>~*~ Spicetify Remote Admin ~*~</title>
-  <link rel="stylesheet" href="admin.css">
-</head>
-<body>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#7b6cff" />
+    <title>admin · sc-sp-remote</title>
+    <link rel="stylesheet" href="admin.css" />
+  </head>
+  <body>
+    <div class="container">
+      <header class="header">
+        <div class="name-block">
+          <h1>admin</h1>
+          <div class="handle">sc-sp-remote</div>
+        </div>
+        <a class="back-link" href="/">← back to player</a>
+      </header>
 
-<center>
-  <br>
-  <marquee scrollamount="2" class="top-marquee" width="700">
-    *** Welcome to the Spicetify Remote Admin Page!!! *** You are visitor #<span id="visitor-count">004821</span> *** Last updated: 05/19/2026 *** Sign my guestbook!! ***
-  </marquee>
-  <br><br>
+      <nav class="tabs" aria-label="admin sections">
+        <button
+          type="button"
+          class="tab nav-link nav-active"
+          data-tab="config"
+        >
+          config
+        </button>
+        <button type="button" class="tab nav-link" data-tab="logs">logs</button>
+      </nav>
 
-  <table width="700" cellpadding="0" cellspacing="0" border="0">
-    <tr>
-      <td align="center">
-        <font face="Comic Sans MS, cursive" size="6" color="#ff00ff">
-          ~*~ Spicetify Remote Admin ~*~
-        </font>
-        <br>
-        <font face="Comic Sans MS, cursive" size="2" color="#00ffff">
-          ~~ the coolest way to control ur Spotify ~~
-        </font>
-        <br><br>
-      </td>
-    </tr>
-  </table>
+      <div id="config-tab" class="tab-content active">
+        <form id="config-form">
+          <div class="section-label">server</div>
 
-  <hr size="2" color="#ff00ff" width="700" noshade>
+          <section class="card d1">
+            <div class="card-head">
+              <div>
+                <h2>network</h2>
+                <p class="card-sub">how the server listens for clients</p>
+              </div>
+            </div>
+            <div class="settings-grid">
+              <div class="field">
+                <label for="cfg-port">server port</label>
+                <input
+                  type="number"
+                  id="cfg-port"
+                  name="port"
+                  min="1"
+                  max="65535"
+                  step="1"
+                />
+                <p class="field-note">requires a restart</p>
+              </div>
+              <div class="field field-wide">
+                <label for="cfg-origins">allowed origins</label>
+                <input
+                  type="text"
+                  id="cfg-origins"
+                  name="allowedOrigins"
+                  placeholder="*"
+                />
+                <p class="field-note">
+                  comma separated, use <code>*</code> for everyone
+                </p>
+              </div>
+            </div>
+          </section>
 
-  <br>
+          <section class="card d2">
+            <div class="card-head">
+              <div>
+                <h2>server internals</h2>
+                <p class="card-sub">broadcast timing, persistence, lyrics</p>
+              </div>
+            </div>
+            <div class="settings-grid">
+              <div class="field">
+                <label for="cfg-progress-broadcast">
+                  progress broadcast interval
+                </label>
+                <input
+                  type="number"
+                  id="cfg-progress-broadcast"
+                  name="progressBroadcastInterval"
+                  min="0.1"
+                  max="5"
+                  step="0.1"
+                />
+                <p class="field-note">seconds between progress updates</p>
+              </div>
+              <div class="field">
+                <label for="cfg-save-debounce">state save debounce</label>
+                <input
+                  type="number"
+                  id="cfg-save-debounce"
+                  name="stateSaveDebounceSeconds"
+                  min="0.5"
+                  max="10"
+                  step="0.5"
+                />
+                <p class="field-note">seconds of inactivity before saving</p>
+              </div>
+              <div class="field">
+                <label for="cfg-lyrics-timeout">lyrics fetch timeout</label>
+                <input
+                  type="number"
+                  id="cfg-lyrics-timeout"
+                  name="lyricsFetchTimeoutSeconds"
+                  min="5"
+                  max="120"
+                />
+                <p class="field-note">seconds before lrclib gives up</p>
+              </div>
+              <div class="field">
+                <span class="field-key">enable lyrics fetching</span>
+                <label class="toggle">
+                  <input
+                    type="checkbox"
+                    id="cfg-lyrics"
+                    name="enableLyrics"
+                    aria-label="enable lyrics fetching"
+                  />
+                  <span class="toggle-box" aria-hidden="true"></span>
+                  <span class="toggle-text" aria-hidden="true"></span>
+                </label>
+              </div>
+              <div class="field field-wide">
+                <label for="cfg-provider-order">lyrics provider order</label>
+                <input
+                  type="text"
+                  id="cfg-provider-order"
+                  name="lyricsProviderOrder"
+                  placeholder="musixmatch, lrclib"
+                />
+                <p class="field-note">comma separated, tried in order</p>
+              </div>
+              <div class="field">
+                <span class="field-key">musixmatch token</span>
+                <button
+                  type="button"
+                  id="mxm-token-btn"
+                  class="btn ghost"
+                >
+                  refresh token
+                </button>
+                <p class="field-note">
+                  fetched automatically, refresh if auto-renewal breaks
+                </p>
+              </div>
+            </div>
+          </section>
 
-  <center>
-    <font face="Comic Sans MS, cursive" size="3" color="#ffff00">
-      <b>[ <a href="#" onclick="switchTab('config'); return false;" class="nav-inline">Server Config</a> ]</b>
-      &nbsp;&nbsp;&nbsp;
-      <b>[ <a href="#" onclick="switchTab('logs'); return false;" class="nav-inline">Log Viewer</a> ]</b>
-    </font>
-  </center>
+          <section class="card d3">
+            <div class="card-head">
+              <div>
+                <h2>logging</h2>
+                <p class="card-sub">log verbosity and retention</p>
+              </div>
+            </div>
+            <div class="settings-grid">
+              <div class="field">
+                <label for="cfg-log-level">log level</label>
+                <select id="cfg-log-level" name="logLevel">
+                  <option value="DEBUG">DEBUG</option>
+                  <option value="INFO">INFO</option>
+                  <option value="WARNING">WARNING</option>
+                  <option value="ERROR">ERROR</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="cfg-backup">backup count</label>
+                <input
+                  type="number"
+                  id="cfg-backup"
+                  name="backupCount"
+                  min="1"
+                  max="20"
+                />
+                <p class="field-note">how many rotated logs to keep</p>
+              </div>
+            </div>
+          </section>
 
-  <br>
+          <div class="section-label">playback</div>
 
-  <div id="config-tab" class="tab-content active">
-    <form id="config-form">
-      <center>
-        <table width="600" cellpadding="6" cellspacing="3" border="0">
-          <tr>
-            <td align="center" class="section-title">
-              <font face="Comic Sans MS, cursive" size="4" color="#ffff00">
-                &#9733; Network Settings &#9733;
-              </font>
-            </td>
-          </tr>
-        </table>
-      </center>
+          <section class="card d4">
+            <div class="card-head">
+              <div>
+                <h2>defaults</h2>
+                <p class="card-sub">applied when a client connects</p>
+              </div>
+            </div>
+            <div class="settings-grid">
+              <div class="field">
+                <label for="cfg-volume">default volume</label>
+                <input
+                  type="number"
+                  id="cfg-volume"
+                  name="defaultVolume"
+                  min="0"
+                  max="1"
+                  step="0.01"
+                />
+                <p class="field-note">between 0.0 and 1.0</p>
+              </div>
+              <div class="field">
+                <span class="field-key">show album art</span>
+                <label class="toggle">
+                  <input
+                    type="checkbox"
+                    id="cfg-album-art"
+                    name="enableAlbumArt"
+                    aria-label="show album art"
+                  />
+                  <span class="toggle-box" aria-hidden="true"></span>
+                  <span class="toggle-text" aria-hidden="true"></span>
+                </label>
+                <p class="field-note">off hides covers everywhere</p>
+              </div>
+            </div>
+          </section>
 
-      <center>
-        <table width="600" cellpadding="4" cellspacing="2" border="0">
-          <tr>
-            <td class="config-label" width="180">
-              <font face="Verdana" size="2" color="#ffffff">Server Port:</font>
-            </td>
-            <td>
-              <input type="number" id="cfg-port" name="port" min="1" max="65535" size="10">
-            </td>
-          </tr>
-          <tr>
-            <td class="config-label">
-              <font face="Verdana" size="2" color="#ffffff">Allowed Origins:</font>
-            </td>
-            <td>
-              <input type="text" id="cfg-origins" name="allowedOrigins" size="40" placeholder="*">
-              <br><font face="Verdana" size="1" color="#999999">comma separated. use * for everyone!!</font>
-            </td>
-          </tr>
-        </table>
-      </center>
+          <div class="section-label">integrations</div>
 
-      <br>
-      <center>
-        <table width="600" cellpadding="6" cellspacing="3" border="0">
-          <tr>
-            <td align="center" class="section-title">
-              <font face="Comic Sans MS, cursive" size="4" color="#ffff00">
-                &#9733; Playback Settings &#9733;
-              </font>
-            </td>
-          </tr>
-        </table>
-      </center>
+          <section class="card d5">
+            <div class="card-head">
+              <div>
+                <h2>spicetify extension</h2>
+                <p class="card-sub">polling and reconnect behavior</p>
+              </div>
+            </div>
+            <div class="settings-grid">
+              <div class="field">
+                <label for="cfg-polling">polling interval</label>
+                <input
+                  type="number"
+                  id="cfg-polling"
+                  name="spicetifyPollingIntervalMs"
+                  min="100"
+                  max="5000"
+                  step="50"
+                />
+                <p class="field-note">volume, shuffle, repeat, heart checks</p>
+              </div>
+              <div class="field">
+                <label for="cfg-reconnect-base">reconnect base delay</label>
+                <input
+                  type="number"
+                  id="cfg-reconnect-base"
+                  name="spicetifyReconnectBaseDelayMs"
+                  min="200"
+                  max="5000"
+                  step="100"
+                />
+                <p class="field-note">starting backoff delay</p>
+              </div>
+              <div class="field">
+                <label for="cfg-reconnect-max">reconnect max delay</label>
+                <input
+                  type="number"
+                  id="cfg-reconnect-max"
+                  name="spicetifyReconnectMaxDelayMs"
+                  min="1000"
+                  max="30000"
+                  step="500"
+                />
+                <p class="field-note">maximum backoff cap</p>
+              </div>
+              <div class="field">
+                <label for="cfg-progress-delta">progress delta</label>
+                <input
+                  type="number"
+                  id="cfg-progress-delta"
+                  name="spicetifyProgressDeltaThresholdMs"
+                  min="500"
+                  max="10000"
+                  step="100"
+                />
+                <p class="field-note">drift allowed before a broadcast</p>
+              </div>
+              <div class="field">
+                <label for="cfg-command-feedback">command feedback delay</label>
+                <input
+                  type="number"
+                  id="cfg-command-feedback"
+                  name="spicetifyCommandFeedbackDelayMs"
+                  min="50"
+                  max="1000"
+                  step="10"
+                />
+                <p class="field-note">wait before checking state</p>
+              </div>
+            </div>
+          </section>
 
-      <center>
-        <table width="600" cellpadding="4" cellspacing="2" border="0">
-          <tr>
-            <td class="config-label" width="180">
-              <font face="Verdana" size="2" color="#ffffff">Default Volume:</font>
-            </td>
-            <td>
-              <input type="number" id="cfg-volume" name="defaultVolume" min="0" max="1" step="0.01" size="10">
-              <font face="Verdana" size="1" color="#999999"> (0.0 - 1.0)</font>
-            </td>
-          </tr>
-          <tr>
-            <td class="config-label">
-              <font face="Verdana" size="2" color="#ffffff">Show Album Art:</font>
-            </td>
-            <td>
-              <input type="checkbox" id="cfg-album-art" name="enableAlbumArt">
-              <font face="Verdana" size="1" color="#999999"> off = covers hidden everywhere (stream safety)</font>
-            </td>
-          </tr>
-        </table>
-      </center>
+          <section class="card d6">
+            <div class="card-head">
+              <div>
+                <h2>obs widget</h2>
+                <p class="card-sub">show the current track on stream</p>
+              </div>
+            </div>
+            <p class="card-text">
+              add it as a browser source. it updates live with whatever is
+              playing.
+            </p>
+            <a
+              class="btn ghost"
+              href="/obs/"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              preview widget ↗
+            </a>
+          </section>
 
-      <br>
-      <center>
-        <table width="600" cellpadding="6" cellspacing="3" border="0">
-          <tr>
-            <td align="center" class="section-title">
-              <font face="Comic Sans MS, cursive" size="4" color="#ffff00">
-                &#9733; Server Internals &#9733;
-              </font>
-            </td>
-          </tr>
-        </table>
-      </center>
+          <div class="form-actions">
+            <p
+              id="config-status"
+              class="status"
+              role="status"
+              aria-live="polite"
+            ></p>
+            <div class="actions">
+              <button type="button" id="reset-btn" class="btn ghost">
+                reset
+              </button>
+              <button type="submit" id="save-btn" class="btn primary">
+                save
+              </button>
+            </div>
+          </div>
+        </form>
+      </div>
 
-      <center>
-        <table width="600" cellpadding="4" cellspacing="2" border="0">
-          <tr>
-            <td class="config-label" width="180">
-              <font face="Verdana" size="2" color="#ffffff">Progress Broadcast:</font>
-            </td>
-            <td>
-              <input type="number" id="cfg-progress-broadcast" name="progressBroadcastInterval" min="0.1" max="5" step="0.1" size="10">
-              <font face="Verdana" size="1" color="#999999"> seconds (how often progress is sent to clients)</font>
-            </td>
-          </tr>
-          <tr>
-            <td class="config-label">
-              <font face="Verdana" size="2" color="#ffffff">State Save Debounce:</font>
-            </td>
-            <td>
-              <input type="number" id="cfg-save-debounce" name="stateSaveDebounceSeconds" min="0.5" max="10" step="0.5" size="10">
-              <font face="Verdana" size="1" color="#999999"> seconds of inactivity before saving to disk</font>
-            </td>
-          </tr>
-          <tr>
-            <td class="config-label">
-              <font face="Verdana" size="2" color="#ffffff">Lyrics Fetch Timeout:</font>
-            </td>
-            <td>
-              <input type="number" id="cfg-lyrics-timeout" name="lyricsFetchTimeoutSeconds" min="5" max="120" size="10">
-              <font face="Verdana" size="1" color="#999999"> seconds before LRCLIB request times out</font>
-            </td>
-          </tr>
-          <tr>
-            <td class="config-label">
-              <font face="Verdana" size="2" color="#ffffff">Enable Lyrics Fetching:</font>
-            </td>
-            <td>
-              <input type="checkbox" id="cfg-lyrics" name="enableLyrics">
-              <font face="Verdana" size="2" color="#ffffff"> yes!!</font>
-            </td>
-          </tr>
-          <tr>
-            <td class="config-label">
-              <font face="Verdana" size="2" color="#ffffff">Lyrics Provider Order:</font>
-            </td>
-            <td>
-              <input type="text" id="cfg-provider-order" name="lyricsProviderOrder" size="24">
-              <font face="Verdana" size="1" color="#999999"> comma-separated (musixmatch, lrclib)</font>
-            </td>
-          </tr>
-          <tr>
-            <td class="config-label">
-              <font face="Verdana" size="2" color="#ffffff">Musixmatch Token:</font>
-            </td>
-            <td>
-              <input type="button" id="mxm-token-btn" value="  ~~ Refresh Token ~~  ">
-              <font face="Verdana" size="1" color="#999999"> fetched automatically; use if auto-refresh breaks</font>
-            </td>
-          </tr>
-        </table>
-      </center>
+      <div id="logs-tab" class="tab-content">
+        <section class="card">
+          <div class="card-head card-head-row">
+            <div>
+              <h2>log files</h2>
+              <p class="card-sub">select a file to view it</p>
+            </div>
+            <button type="button" id="refresh-logs-btn" class="btn ghost">
+              refresh
+            </button>
+          </div>
+          <div id="log-list" class="log-list"></div>
+        </section>
 
-      <br>
-      <center>
-        <table width="600" cellpadding="6" cellspacing="3" border="0">
-          <tr>
-            <td align="center" class="section-title">
-              <font face="Comic Sans MS, cursive" size="4" color="#ffff00">
-                &#9733; Extension (Spicetify) &#9733;
-              </font>
-            </td>
-          </tr>
-        </table>
-      </center>
-
-      <center>
-        <table width="600" cellpadding="4" cellspacing="2" border="0">
-          <tr>
-            <td class="config-label" width="180">
-              <font face="Verdana" size="2" color="#ffffff">Polling Interval:</font>
-            </td>
-            <td>
-              <input type="number" id="cfg-polling" name="spicetifyPollingIntervalMs" min="100" max="5000" step="50" size="10">
-              <font face="Verdana" size="1" color="#999999"> ms (volume/shuffle/repeat/heart check frequency)</font>
-            </td>
-          </tr>
-          <tr>
-            <td class="config-label">
-              <font face="Verdana" size="2" color="#ffffff">Reconnect Base Delay:</font>
-            </td>
-            <td>
-              <input type="number" id="cfg-reconnect-base" name="spicetifyReconnectBaseDelayMs" min="200" max="5000" step="100" size="10">
-              <font face="Verdana" size="1" color="#999999"> ms (starting delay for reconnect backoff)</font>
-            </td>
-          </tr>
-          <tr>
-            <td class="config-label">
-              <font face="Verdana" size="2" color="#ffffff">Reconnect Max Delay:</font>
-            </td>
-            <td>
-              <input type="number" id="cfg-reconnect-max" name="spicetifyReconnectMaxDelayMs" min="1000" max="30000" step="500" size="10">
-              <font face="Verdana" size="1" color="#999999"> ms (maximum reconnect backoff cap)</font>
-            </td>
-          </tr>
-          <tr>
-            <td class="config-label">
-              <font face="Verdana" size="2" color="#ffffff">Progress Delta:</font>
-            </td>
-            <td>
-              <input type="number" id="cfg-progress-delta" name="spicetifyProgressDeltaThresholdMs" min="500" max="10000" step="100" size="10">
-              <font face="Verdana" size="1" color="#999999"> ms (progress drift before broadcasting)</font>
-            </td>
-          </tr>
-          <tr>
-            <td class="config-label">
-              <font face="Verdana" size="2" color="#ffffff">Command Feedback:</font>
-            </td>
-            <td>
-              <input type="number" id="cfg-command-feedback" name="spicetifyCommandFeedbackDelayMs" min="50" max="1000" step="10" size="10">
-              <font face="Verdana" size="1" color="#999999"> ms (wait after command before checking state)</font>
-            </td>
-          </tr>
-        </table>
-      </center>
-
-      <br>
-      <center>
-        <table width="600" cellpadding="6" cellspacing="3" border="0">
-          <tr>
-            <td align="center" class="section-title">
-              <font face="Comic Sans MS, cursive" size="4" color="#ffff00">
-                &#9733; OBS Widget &#9733;
-              </font>
-            </td>
-          </tr>
-        </table>
-      </center>
-
-      <br>
-      <center>
-        <table width="600" cellpadding="6" cellspacing="3" border="0">
-          <tr>
-            <td align="center" class="section-title">
-              <font face="Comic Sans MS, cursive" size="4" color="#ffff00">
-                &#9733; Logging &#9733;
-              </font>
-            </td>
-          </tr>
-        </table>
-      </center>
-
-      <center>
-        <table width="600" cellpadding="4" cellspacing="2" border="0">
-          <tr>
-            <td class="config-label" width="180">
-              <font face="Verdana" size="2" color="#ffffff">Log Level:</font>
-            </td>
-            <td>
-              <select id="cfg-log-level" name="logLevel">
-                <option value="DEBUG">DEBUG</option>
-                <option value="INFO">INFO</option>
-                <option value="WARNING">WARNING</option>
-                <option value="ERROR">ERROR</option>
-              </select>
-            </td>
-          </tr>
-          <tr>
-            <td class="config-label">
-              <font face="Verdana" size="2" color="#ffffff">Backup Count:</font>
-            </td>
-            <td>
-              <input type="number" id="cfg-backup" name="backupCount" min="1" max="20" size="10">
-              <font face="Verdana" size="1" color="#999999"> how many old logs to keep</font>
-            </td>
-          </tr>
-        </table>
-      </center>
-
-      <br><br>
-      <center>
-        <input type="submit" id="save-btn" value="  ~~ Save Config ~~  ">
-        &nbsp;&nbsp;
-        <input type="reset" value="  ~~ Reset ~~  ">
-        <br><br>
-        <font face="Comic Sans MS, cursive" size="2" color="#00ff00">
-          <span id="config-status"></span>
-        </font>
-      </center>
-    </form>
-  </div>
-
-  <div id="logs-tab" class="tab-content">
-    <center>
-      <font face="Comic Sans MS, cursive" size="4" color="#00ffff">
-        <b>~*~ Log Viewer ~*~</b>
-      </font>
-      <br><br>
-      <input type="button" id="refresh-logs-btn" value="  ~~ Refresh ~~  ">
-      <br><br>
-    </center>
-
-    <center>
-      <div id="log-list" class="log-list" style="width: 600px;"></div>
-    </center>
-
-    <div id="log-viewer" class="log-viewer hidden">
-      <center>
-        <table width="600" cellpadding="4" cellspacing="0" border="0">
-          <tr>
-            <td class="log-viewer-header" width="540">
-              <font face="Comic Sans MS, cursive" size="2" color="#00ffff">
-                Viewing: <span id="log-viewer-title"></span>
-              </font>
-            </td>
-            <td width="60" align="right">
-              <input type="button" id="close-log-btn" value=" X ">
-            </td>
-          </tr>
-        </table>
-      </center>
-      <div class="log-viewer-body">
-        <pre id="log-content"></pre>
+        <section id="log-viewer" class="log-viewer hidden">
+          <div class="log-viewer-header">
+            <div class="log-title">
+              <span id="log-viewer-title"></span>
+            </div>
+            <button
+              type="button"
+              id="close-log-btn"
+              class="icon-btn"
+              aria-label="close log viewer"
+            >
+              ×
+            </button>
+          </div>
+          <pre id="log-content"></pre>
+        </section>
       </div>
     </div>
-  </div>
 
-  <br><br>
-  <hr size="2" color="#ff00ff" width="700" noshade>
-
-  <br>
-  <center>
-    <table width="500" cellpadding="8" cellspacing="0" border="0" class="note-box">
-      <tr>
-        <td>
-          <font face="Comic Sans MS, cursive" size="2" color="#ffcc00">
-            <b>?? why does this look like this ??</b>
-            <br><br>
-            <font color="#cccccc">
-              because someone asked for "2000s personal website" and i said "hold my notepad."
-              the log viewer is modern though, because reading green-on-black logs at 2am is a crime against humanity.
-            </font>
-          </font>
-        </td>
-      </tr>
-    </table>
-  </center>
-  <br><br>
-
-  <font face="Comic Sans MS, cursive" size="2" color="#999999">
-    (c) 2026 Spicetify Remote | made with notepad!!<br>
-    <a href="/">back to main page</a>
-    <br><br>
-    <font size="1">you are visitor number <span id="visitor-count2">004821</span></font>
-  </font>
-  <br><br>
-</center>
-
-<script src="admin.js"></script>
-</body>
+    <script src="admin.js"></script>
+  </body>
 </html>
