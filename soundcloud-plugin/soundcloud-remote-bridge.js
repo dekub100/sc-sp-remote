@@ -1,7 +1,7 @@
 /**
  * @name soundcloud-remote-bridge
  * @description Bridges soundcloud-rpc to the sc-sp-remote Python server via WebSocket
- * @version 2.1.0
+ * @version 2.2.0
  * @license MIT
  */
 
@@ -16,7 +16,7 @@ module.exports = {
                 if (window.__scRemoteLoaded) return;
                 window.__scRemoteLoaded = true;
 
-                var VERSION = '2.1.0';
+                var VERSION = '2.2.0';
                 var SERVER_PORT = 8888;
                 var SERVER_URL = 'ws://localhost:' + SERVER_PORT + '/?client=soundcloud&protocolVersion=2';
                 var ws = null;
@@ -33,13 +33,24 @@ module.exports = {
                 /* ─── Media element tracking ───────────────────────────────────── */
 
                 var _trackedMedia = [];
+                var _mediaSeq = 0;
                 var _mutationObserver = null;
+
+                function _trackMedia(el) {
+                    if (!el || _trackedMedia.indexOf(el) !== -1) return;
+                    _trackedMedia.push(el);
+                    el.__scRemoteSeq = ++_mediaSeq;
+                }
+
+                function _mediaSeqOf(el) {
+                    return el && el.__scRemoteSeq ? el.__scRemoteSeq : 0;
+                }
 
                 function _scanMediaElements(root) {
                     root = root || document;
                     var els = root.querySelectorAll ? root.querySelectorAll('audio') : [];
                     for (var i = 0; i < els.length; i++) {
-                        if (_trackedMedia.indexOf(els[i]) === -1) _trackedMedia.push(els[i]);
+                        _trackMedia(els[i]);
                     }
                     var all = root.querySelectorAll ? root.querySelectorAll('*') : [];
                     for (var i = 0; i < all.length; i++) {
@@ -51,16 +62,17 @@ module.exports = {
                 var _origCreateElement = document.createElement.bind(document);
                 document.createElement = function(tagName, options) {
                     var el = _origCreateElement(tagName, options);
-                    if ((tagName || '').toLowerCase() === 'audio' && _trackedMedia.indexOf(el) === -1) {
-                        _trackedMedia.push(el);
-                    }
+                    if ((tagName || '').toLowerCase() === 'audio') _trackMedia(el);
                     return el;
                 };
 
-                // Hook .play() so we catch elements created any other way
+                // Hook .play() so we catch elements created any other way. Bumping
+                // the sequence lets the newest player win when elements from
+                // previous tracks are still tracked.
                 var _origPlay = HTMLMediaElement.prototype.play;
                 HTMLMediaElement.prototype.play = function() {
-                    if (_trackedMedia.indexOf(this) === -1) _trackedMedia.push(this);
+                    _trackMedia(this);
+                    this.__scRemoteSeq = ++_mediaSeq;
                     return _origPlay.apply(this, arguments);
                 };
 
@@ -73,13 +85,11 @@ module.exports = {
                             for (var n = 0; n < nodes.length; n++) {
                                 var node = nodes[n];
                                 if (node.nodeType !== 1) continue;
-                                if (node.tagName === 'AUDIO' && _trackedMedia.indexOf(node) === -1) {
-                                    _trackedMedia.push(node);
-                                }
+                                if (node.tagName === 'AUDIO') _trackMedia(node);
                                 if (node.querySelectorAll) {
                                     var kids = node.querySelectorAll('audio');
                                     for (var k = 0; k < kids.length; k++) {
-                                        if (_trackedMedia.indexOf(kids[k]) === -1) _trackedMedia.push(kids[k]);
+                                        _trackMedia(kids[k]);
                                     }
                                 }
                                 if (node.shadowRoot) _scanMediaElements(node.shadowRoot);
@@ -99,25 +109,109 @@ module.exports = {
                 _scanMediaElements();
 
                 function _pruneMedia() {
-                    // SPA navigation leaves detached <audio> nodes behind; drop
-                    // them instead of tracking them forever.
+                    // SoundCloud plays through an <audio> element that is never
+                    // attached to the DOM (MSE + blob: URL), so isConnected is
+                    // NOT a liveness test. Only drop old detached+paused
+                    // elements once the list grows, and always keep the newest.
+                    if (_trackedMedia.length <= 4) return;
+                    var newest = _trackedMedia[0];
+                    for (var i = 1; i < _trackedMedia.length; i++) {
+                        if (_mediaSeqOf(_trackedMedia[i]) > _mediaSeqOf(newest)) {
+                            newest = _trackedMedia[i];
+                        }
+                    }
                     _trackedMedia = _trackedMedia.filter(function(m) {
-                        return m && m.isConnected;
+                        return m === newest || m.isConnected || !m.paused;
                     });
                 }
 
                 function _bestMedia() {
                     _pruneMedia();
-                    // Prefer an element that's actively playing
+                    var playing = null;
+                    var paused = null;
                     for (var i = 0; i < _trackedMedia.length; i++) {
                         var m = _trackedMedia[i];
-                        if (!m.paused && m.duration > 0) return m;
+                        if (!(isFinite(m.duration) && m.duration > 0)) continue;
+                        if (!m.paused) {
+                            if (!playing || _mediaSeqOf(m) > _mediaSeqOf(playing)) playing = m;
+                        } else if (!paused || _mediaSeqOf(m) > _mediaSeqOf(paused)) {
+                            paused = m;
+                        }
                     }
-                    // Then any element with valid duration
-                    for (var i = 0; i < _trackedMedia.length; i++) {
-                        if (_trackedMedia[i].duration > 0) return _trackedMedia[i];
+                    if (playing) return playing;
+                    if (paused) return paused;
+                    return _trackedMedia.length > 0 ? _trackedMedia[_trackedMedia.length - 1] : null;
+                }
+
+                /* ─── Timeline helpers ─────────────────────────────────────────── */
+
+                // The player element is detached and MSE-backed, so duration can
+                // be Infinity and a fresh element can lag. The timeline exposes
+                // role="progressbar" with aria-valuenow/max in seconds; use it
+                // as a fallback for position and duration.
+                function _timelineBar() {
+                    return document.querySelector('.playbackTimeline__progressWrapper')
+                        || document.querySelector('.playbackTimeline[role="progressbar"]');
+                }
+
+                function _parseTimeText(text) {
+                    if (!text) return 0;
+                    var parts = String(text).trim().split(':');
+                    if (parts.length < 2) return 0;
+                    var seconds = 0;
+                    for (var i = 0; i < parts.length; i++) {
+                        var part = Number(parts[i]);
+                        if (!isFinite(part)) return 0;
+                        seconds = seconds * 60 + part;
                     }
-                    return _trackedMedia.length > 0 ? _trackedMedia[0] : null;
+                    return Math.round(seconds * 1000);
+                }
+
+                function _ariaNumber(el, name) {
+                    var raw = el ? el.getAttribute(name) : null;
+                    if (raw === null) return NaN;
+                    var value = Number(raw);
+                    return isFinite(value) ? value : NaN;
+                }
+
+                function _domProgressMs() {
+                    var bar = _timelineBar();
+                    var now = _ariaNumber(bar, 'aria-valuenow');
+                    if (isFinite(now) && now >= 0) return Math.round(now * 1000);
+                    var el = document.querySelector('.playbackTimeline__timePassed span:last-child');
+                    return el ? _parseTimeText(el.textContent) : 0;
+                }
+
+                function _domDurationMs() {
+                    var bar = _timelineBar();
+                    var max = _ariaNumber(bar, 'aria-valuemax');
+                    if (isFinite(max) && max > 0) return Math.round(max * 1000);
+                    var el = document.querySelector('.playbackTimeline__duration span:last-child');
+                    return el ? _parseTimeText(el.textContent) : 0;
+                }
+
+                function _durationMs(m) {
+                    var mediaMs = (m && isFinite(m.duration) && m.duration > 0)
+                        ? Math.floor(m.duration * 1000) : -1;
+                    var domMs = _domDurationMs();
+                    // A stale element from another track can disagree with the
+                    // timeline; prefer the timeline when the gap is large.
+                    if (domMs > 0 && (mediaMs < 0 || Math.abs(mediaMs - domMs) > 5000)) {
+                        return domMs;
+                    }
+                    return mediaMs >= 0 ? mediaMs : domMs;
+                }
+
+                function _progressMs(m) {
+                    var mediaMs = (m && isFinite(m.currentTime) && m.currentTime >= 0)
+                        ? Math.floor(m.currentTime * 1000) : -1;
+                    var domMs = _domProgressMs();
+                    // The DOM value is second-precision. Trust it only when the
+                    // element disagrees badly (stale element from another track).
+                    if (domMs > 0 && (mediaMs < 0 || Math.abs(mediaMs - domMs) > 3000)) {
+                        return domMs;
+                    }
+                    return mediaMs >= 0 ? mediaMs : domMs;
                 }
 
                 /* ─── Logging ──────────────────────────────────────────────────── */
@@ -222,8 +316,8 @@ module.exports = {
                     var trackUrl = urlEl ? urlEl.href.split('?')[0] : '';
 
                     var m = _bestMedia();
-                    var progressMs = m ? Math.floor(m.currentTime * 1000) : 0;
-                    var durationMs = m ? Math.floor((isFinite(m.duration) ? m.duration : 0) * 1000) : 0;
+                    var progressMs = _progressMs(m);
+                    var durationMs = _durationMs(m);
 
                     return {
                         type: 'nowPlaying',
@@ -246,43 +340,72 @@ module.exports = {
 
                 /* ─── Controls ─────────────────────────────────────────────────── */
 
+                function _timelineDragTo(ratio) {
+                    var bar = _timelineBar();
+                    if (!bar) return false;
+                    var r = bar.getBoundingClientRect();
+                    if (r.width <= 0) return false;
+
+                    var now = _ariaNumber(bar, 'aria-valuenow');
+                    var max = _ariaNumber(bar, 'aria-valuemax');
+                    var fromRatio = (isFinite(now) && isFinite(max) && max > 0)
+                        ? Math.max(0, Math.min(1, now / max)) : 0;
+                    var toRatio = Math.max(0, Math.min(1, ratio));
+                    var y = r.top + r.height / 2;
+
+                    function fire(type, x, buttons) {
+                        var opts = {
+                            view: window, bubbles: true, cancelable: true,
+                            button: 0, buttons: buttons, clientX: x, clientY: y,
+                            pointerId: 1, pointerType: 'mouse', isPrimary: true
+                        };
+                        if (type.indexOf('pointer') === 0 && typeof PointerEvent === 'function') {
+                            bar.dispatchEvent(new PointerEvent(type, opts));
+                        } else {
+                            bar.dispatchEvent(new MouseEvent(type.replace('pointer', 'mouse'), opts));
+                        }
+                    }
+
+                    // SoundCloud's timeline is a drag control: it previews on
+                    // pointerdown and commits the seek on pointerup after a move.
+                    fire('pointerdown', r.left + r.width * fromRatio, 1);
+                    setTimeout(function() {
+                        fire('pointermove', r.left + r.width * toRatio, 1);
+                        fire('pointerup', r.left + r.width * toRatio, 0);
+                    }, 50);
+                    return true;
+                }
+
                 function scSeek(positionMs) {
                     if (isNaN(positionMs) || positionMs < 0) return;
                     var m = _bestMedia();
+                    var durationMs = _durationMs(m);
+                    var targetMs = durationMs > 0 ? Math.min(positionMs, durationMs) : positionMs;
 
-                    // Direct currentTime works on SoundCloud (unlike volume)
-                    if (m && m.duration > 0 && isFinite(m.duration)) {
-                        m.currentTime = Math.min(positionMs / 1000, m.duration);
-                        return;
+                    // Primary: SoundCloud's player is a detached MSE-backed
+                    // <audio>, so setting currentTime performs a real seek even
+                    // though the element is not in the document.
+                    if (m) {
+                        try {
+                            m.currentTime = targetMs / 1000;
+                        } catch (e) {
+                            log('warning', 'scSeek: currentTime failed: ' + e.message);
+                        }
                     }
 
-                    // DOM fallback: mouse events on the progress bar
-                    var el = document.querySelector('.playbackTimeline__progressWrapper');
-                    if (!el) return;
-
-                    // Get duration from DOM if the audio element doesn't have it yet
-                    var durationMs = (m && isFinite(m.duration)) ? m.duration * 1000 : 0;
-                    if (!durationMs) {
-                        // .playbackTimeline__duration > span[1] holds the total time text
-                        var spans = document.querySelectorAll('.playbackTimeline__duration > span');
-                        var durText = spans[1] ? (spans[1].innerText || '') : '';
-                        var parts = durText.split(':').map(Number);
-                        if (parts.length === 2) durationMs = (parts[0] * 60 + parts[1]) * 1000;
-                        else if (parts.length === 3) durationMs = (parts[0] * 3600 + parts[1] * 60 + parts[2]) * 1000;
-                    }
-                    if (!durationMs) return;
-
-                    var ratio = Math.max(0, Math.min(1, positionMs / durationMs));
-                    var r = el.getBoundingClientRect();
-                    if (r.width <= 0) return;
-
-                    var opts = {
-                        view: window, bubbles: true, cancelable: true,
-                        clientX: r.left + r.width * ratio,
-                        clientY: r.top + r.height / 2
-                    };
-                    el.dispatchEvent(new MouseEvent('mousedown', opts));
-                    el.dispatchEvent(new MouseEvent('mouseup', opts));
+                    // Verify; if the element did not move (or a stale element
+                    // from another track took the seek), drag the timeline,
+                    // which runs SoundCloud's own seek logic.
+                    setTimeout(function() {
+                        var afterMs = (m && isFinite(m.currentTime))
+                            ? Math.floor(m.currentTime * 1000) : -1;
+                        var domMs = _domProgressMs();
+                        var mediaOk = afterMs >= 0 && Math.abs(afterMs - targetMs) <= 3000;
+                        var domOk = domMs <= 0 || Math.abs(domMs - targetMs) <= 3000;
+                        if (mediaOk && domOk) return;
+                        if (durationMs > 0 && _timelineDragTo(targetMs / durationMs)) return;
+                        log('warning', 'scSeek: no usable media element or timeline (duration=' + durationMs + 'ms)');
+                    }, 500);
                 }
 
                 function scSetVolume(volume) {
@@ -387,21 +510,13 @@ module.exports = {
                         }
                         case 'seekForward': {
                             if (cmd.offset !== undefined) {
-                                var m = _bestMedia();
-                                if (m && isFinite(m.duration) && m.duration > 0) {
-                                    var currentMs = Math.floor(m.currentTime * 1000);
-                                    scSeek(currentMs + Number(cmd.offset));
-                                }
+                                scSeek(_progressMs(_bestMedia()) + Number(cmd.offset));
                             }
                             break;
                         }
                         case 'seekBack': {
                             if (cmd.offset !== undefined) {
-                                var m = _bestMedia();
-                                if (m && isFinite(m.duration) && m.duration > 0) {
-                                    var currentMs = Math.floor(m.currentTime * 1000);
-                                    scSeek(Math.max(currentMs - Number(cmd.offset), 0));
-                                }
+                                scSeek(Math.max(_progressMs(_bestMedia()) - Number(cmd.offset), 0));
                             }
                             break;
                         }

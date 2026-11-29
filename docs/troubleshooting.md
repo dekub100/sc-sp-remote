@@ -67,6 +67,7 @@ SoundCloud support works by **scraping the SoundCloud website's DOM** via the [s
 - Metadata (album art, progress, like status) is read from DOM elements; delays and missed updates are expected.
 - `soundcloud-rpc` must be running for any SoundCloud actions to work.
 - Track progress is polled on an interval, so it can drift slightly behind the player.
+- Since SoundCloud switched to HLS/MSE streaming, its `<audio>` element is detached and uses a `blob:` source. The bridge tracks it through the `play()`/`createElement` hooks and falls back to the timeline's `aria-valuenow`/`aria-valuemax` when the element is unavailable.
 
 If SoundCloud actions stop working, first try [reinstalling the plugin](#fixing--reinstalling-the-spicetify-extension--soundcloud-plugin). If that doesn't help:
 1. Check that `soundcloud-rpc` is running.
