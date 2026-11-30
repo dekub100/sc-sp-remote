@@ -55,7 +55,7 @@ LRCRED_BASE_URL: str = "https://lrc.red"
 # lrc.red's terms ask clients to identify themselves with a contactable
 # User-Agent. Keep the link and contact address in sync with the repo.
 LYRICS_USER_AGENT: str = (
-    "ScSpRemote/3.1.0 (+https://github.com/dekub100/sc-sp-remote; github@dekub.eu)"
+    "ScSpRemote/3.2.0 (+https://github.com/dekub100/sc-sp-remote; github@dekub.eu)"
 )
 # Search hits are ranked client-side; a hit must line up on artist or duration
 # within this window before its LRC is trusted.
