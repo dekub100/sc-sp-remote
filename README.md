@@ -86,6 +86,16 @@ No authentication. Designed for localhost-only use. Do not expose to the interne
 
 See [`CONTRIBUTING.md`](CONTRIBUTING.md) for setup, tests, linting, and release workflow.
 
+## Credits
+
+This project builds on these projects and services:
+
+- **[Spicetify](https://spicetify.app/)** / **[spicetify-cli](https://github.com/spicetify/cli)**: runs the Spotify extension inside the client.
+- **[lyrics-plus](https://github.com/spicetify/cli/tree/main/CustomApps/lyrics-plus)**: inspiration for the karaoke lyrics UI.
+- **[soundcloud-rpc](https://github.com/richardhbtz/soundcloud-rpc)**: SoundCloud DOM bridge.
+- **[lrc.red](https://lrc.red)**: primary lyrics provider (synced, plain, and word-level karaoke).
+- **[LRCLIB](https://lrclib.net)**: fallback lyrics provider.
+
 ## License
 
 This project is licensed under the MIT License. See the [LICENSE](LICENSE) file for details.
