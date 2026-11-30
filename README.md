@@ -22,18 +22,6 @@ This project was written entirely by AI ([OpenCode](https://github.com/anomalyco
 
 Or run `setup.bat` for a one-click install on Windows.
 
-## Upgrading to 3.0
-
-3.0 moves the WebSocket wire format to **protocol v2** (`{"v":2,"type":...,"source":...,"state":{...}}`). v1 clients are rejected at connect with a `protocol_version` error and close code `1002`, so update everything together:
-
-1. **Server**: pull the release (or replace the zip contents) and restart.
-2. **Spicetify extension**: `python manage.py install`, then reload Spotify.
-3. **SoundCloud plugin**: `python manage.py install` (or copy `soundcloud-plugin/` over the installed files), then reload the SoundCloud tab.
-4. **Stream Deck plugin**: download and install the `.streamDeckPlugin` from the same release. An older build is rejected on connect and cannot control playback.
-5. **Web UI / OBS widget**: served by the server, so a browser refresh is enough. Hard-refresh if a cached `script.js` is still in use.
-
-No config migration is needed: an existing `data/config.json` keeps working and is layered over the new shipped defaults in `data/config.default.json`. Runtime files (`state_spotify.json`, `state_soundcloud.json`, logs, lyrics cache) are unchanged.
-
 ## Usage
 
 | Page        | URL                           |
@@ -43,6 +31,17 @@ No config migration is needed: an existing `data/config.json` keeps working and 
 | OBS widget  | `http://localhost:8888/obs`   |
 
 The OBS widget ships four layouts: `classic` (default), `minimal`, `compact`, and `hero`. Append `?style=minimal` (or `compact` / `hero`) to the widget URL, for example `http://localhost:8888/obs/?style=hero`.
+
+Set the OBS Browser Source size to match the layout:
+
+| Layout              | Browser Source size          |
+| ------------------- | ---------------------------- |
+| `classic` (default) | 1000 × 290                   |
+| `minimal`           | 640 × 92                     |
+| `compact`           | 440 × 100                    |
+| `hero`              | 1280 × 240 (max, responsive) |
+
+`classic`, `minimal`, and `compact` are fixed pixel sizes, so the source should match exactly. `hero` scales down to fit a smaller source (never clipping the progress bar) but never grows past 1280 × 240.
 
 Configure the Spotify extension from the profile menu → **Remote Config** (set host/port at runtime, no file editing needed).
 

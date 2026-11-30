@@ -76,7 +76,7 @@ If SoundCloud actions stop working, first try [reinstalling the plugin](#fixing-
 ## OBS widget not displaying
 
 - Add a Browser Source in OBS pointing to `http://localhost:8888/obs/`.
-- Choose a layout with `?style=classic|minimal|compact|hero` (classic is the default).
+- Choose a layout with `?style=classic|minimal|compact|hero` (classic is the default). Recommended Browser Source sizes for each layout are in the [README](../README.md#usage).
 - The widget shows album art (hideable via the album art toggle), track info, a progress bar, and a synced/karaoke lyrics line. The minimal, compact, and hero layouts hide lyrics.
 - A **source badge** (Spotify/SoundCloud) appears in the top-right corner; the minimal layout shows it as a small inline icon.
 
