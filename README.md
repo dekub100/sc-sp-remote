@@ -61,9 +61,9 @@ SoundCloud support works by scraping the SoundCloud DOM via [soundcloud-rpc](htt
 
 Lyrics are fetched server-side and cached in a local SQLite database (`data/lyrics_cache.db`; delete it to clear the cache).
 
-- **Providers:** [Musixmatch](https://musixmatch.com) (primary, synced + plain + word-level karaoke) with [LRCLIB](https://lrclib.net) as fallback. Order is configurable via `lyricsProviderOrder` in `data/config.json` or the admin panel.
-- **Token:** Musixmatch needs an anonymous usertoken. It's fetched automatically on first use and refreshed when it expires, so no interaction is needed. If auto-refresh ever breaks: click **Refresh Token** in the admin panel, or run `python manage.py musixmatch-token`.
-- **Karaoke:** When Musixmatch has a richsync for a track, both the web UI and OBS widget sweep word-by-word in a fixed highlight color.
+- **Providers:** [lrc.red](https://lrc.red) (primary, synced + plain + word-level karaoke) with [LRCLIB](https://lrclib.net) as fallback. Order is configurable via `lyricsProviderOrder` in `data/config.json` or the admin panel.
+- **lrc.red:** free, no token or signup. The server identifies itself with a contactable User-Agent and credits lrc.red in the lyrics UI, as their terms require.
+- **Karaoke:** When lrc.red has word-level timing for a track, both the web UI and OBS widget sweep word-by-word in a fixed highlight color.
 - **Covers:** Album artwork on all clients can be hidden with the **Show Album Art** toggle (see note above).
 - The admin panel also has "Lyrics Fetch Timeout" and "Enable Lyrics Fetching" settings.
 

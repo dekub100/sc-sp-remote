@@ -189,24 +189,4 @@ ui.closeLogBtn.addEventListener('click', () => ui.logViewer.classList.add('hidde
 ui.configForm.addEventListener('submit', saveConfig);
 ui.resetBtn.addEventListener('click', loadConfig);
 
-document.getElementById('mxm-token-btn').addEventListener('click', async (e) => {
-  const btn = e.target;
-  btn.disabled = true;
-  btn.textContent = 'refreshing...';
-  try {
-    const res = await fetch(`${API}/api/admin/lyrics/musixmatch-token`, { method: 'POST' });
-    const data = await res.json();
-    if (res.ok) {
-      showConfigStatus('token refreshed (' + data.tokenPreview + ')', 'success');
-    } else {
-      showConfigStatus('error: ' + (data.error || 'token refresh failed'), 'error');
-    }
-  } catch (e) {
-    showConfigStatus('error: ' + e.message, 'error');
-  } finally {
-    btn.disabled = false;
-    btn.textContent = 'refresh token';
-  }
-});
-
 loadConfig();

@@ -13,7 +13,7 @@
 │   ├── conftest.py           # Shared fixtures (reset_state, mock_ws, temp_db, lyrics_cache_db)
 │   ├── helpers.py            # register_client + fake HTTP responses
 │   ├── test_lyrics.py        # lyrics.py: LRC parsing, cache, karaoke
-│   ├── test_lyrics_providers.py  # lyrics.py: Musixmatch/LRCLIB fetch, fallback order
+│   ├── test_lyrics_providers.py  # lyrics.py: lrc.red/LRCLIB fetch, matching, fallback order
 │   ├── test_handlers.py      # handlers.py: dispatch + per-type handlers
 │   ├── test_inbound_validation.py  # handlers.py: junk client state, crashes, cover URLs
 │   ├── test_state.py         # state.py: save data, debounce, progress interpolation
@@ -42,7 +42,7 @@
 │   ├── log.py                # Logger setup, per-session files + retention cleanup (no rotation)
 │   ├── state.py              # SOURCES descriptor, flat state, JSON persistence, debounced saves
 │   ├── broadcast.py          # CLIENTS dict, broadcast functions, progress interpolation
-│   ├── lyrics.py             # Lyrics providers (Musixmatch + LRCLIB), token mgmt, SQLite cache
+│   ├── lyrics.py             # Lyrics providers (lrc.red + LRCLIB), match scoring, SQLite cache
 │   ├── protocol.py           # Wire v2: version, per-role allowlist, command vocabulary
 │   ├── handlers.py           # Message handlers + dispatch table (10 types)
 │   └── routes.py             # WS handler, HTTP endpoints, admin config

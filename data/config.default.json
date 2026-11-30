@@ -15,10 +15,9 @@
   "enableLyrics": true,
   "lyricsFetchTimeoutSeconds": 30.0,
   "lyricsProviderOrder": [
-    "musixmatch",
+    "lrcred",
     "lrclib"
   ],
-  "musixmatchToken": "",
   "spicetifyPollingIntervalMs": 500,
   "spicetifyReconnectBaseDelayMs": 1000,
   "spicetifyReconnectMaxDelayMs": 10000,

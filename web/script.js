@@ -82,7 +82,8 @@ const lyricsState = {
     wasOpen: false
 };
 
-const LYRICS_PROVIDER_NAMES = { musixmatch: "Musixmatch", lrclib: "LRCLIB" };
+const LYRICS_PROVIDER_NAMES = { lrcred: "lrc.red", lrclib: "LRCLIB" };
+const LYRICS_PROVIDER_URLS = { lrcred: "https://lrc.red", lrclib: "https://lrclib.net" };
 
 function send(data) {
     if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(data));
@@ -152,13 +153,24 @@ ui.sourceTabs.forEach(tab => {
 // --- Lyrics ---
 function updateLyricsSource() {
     const name = LYRICS_PROVIDER_NAMES[lyricsState.provider];
-    if (lyricsState.available && name) {
-        ui.lyricsSource.textContent = `Lyrics provided by ${name}`;
-        ui.lyricsSource.classList.remove('hidden');
-    } else {
-        ui.lyricsSource.textContent = '';
+    if (!lyricsState.available || !name) {
+        ui.lyricsSource.replaceChildren();
         ui.lyricsSource.classList.add('hidden');
+        return;
     }
+    ui.lyricsSource.replaceChildren(document.createTextNode('Lyrics provided by '));
+    const url = LYRICS_PROVIDER_URLS[lyricsState.provider];
+    if (url) {
+        const link = document.createElement('a');
+        link.href = url;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        link.textContent = name;
+        ui.lyricsSource.append(link);
+    } else {
+        ui.lyricsSource.append(document.createTextNode(name));
+    }
+    ui.lyricsSource.classList.remove('hidden');
 }
 
 function renderLyrics() {

@@ -69,6 +69,7 @@ const elements = {
   progressSection: document.querySelector('.progress-section'),
   sourceBadge: document.getElementById('sourceBadge'),
   heroBg: document.getElementById('heroBg'),
+  lyricsCredit: document.getElementById('lyricsCredit'),
 };
 
 const lyricsState = {
@@ -78,6 +79,7 @@ const lyricsState = {
   instrumental: false,
   loading: false,
   karaoke: [],
+  provider: '',
   currentIndex: -1,
 };
 
@@ -201,6 +203,9 @@ function handleLyricsUpdate(data) {
   });
   lyricsState.currentIndex = -1;
   lyricsState.loading = data.loading || false;
+  lyricsState.provider = data.provider || '';
+  // lrc.red asks for visible credit wherever its lyrics are shown.
+  elements.lyricsCredit.classList.toggle('hidden', !(data.available && lyricsState.provider === 'lrcred'));
 
   if (data.instrumental) {
     setLyricLineText('\u266A');

@@ -23,7 +23,6 @@ from routes import (
     handle_admin_config_put,
     handle_admin_log_file,
     handle_admin_logs_list,
-    handle_admin_mxm_token_refresh,
     handle_config,
     handle_state,
     index_handler,
@@ -131,7 +130,6 @@ async def main() -> None:
     main_app.router.add_put('/api/admin/config', handle_admin_config_put)
     main_app.router.add_get('/api/admin/logs', handle_admin_logs_list)
     main_app.router.add_get('/api/admin/logs/{filename}', handle_admin_log_file)
-    main_app.router.add_post('/api/admin/lyrics/musixmatch-token', handle_admin_mxm_token_refresh)
 
     async def admin_redirect(request: web.Request) -> web.Response:
         return web.HTTPFound('/static/admin/admin.html')

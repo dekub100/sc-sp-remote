@@ -6,8 +6,7 @@ from __future__ import annotations
 import os
 import sqlite3
 import tempfile
-from typing import Any
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock
 
 import broadcast
 import config as cfg
@@ -78,13 +77,9 @@ def lyrics_cache_db(temp_db: str) -> str:
 
 
 @pytest.fixture
-def mxm_config(tmp_path: Any):
-    """Isolate Musixmatch config/token state per test."""
-    old_token = cfg.config.get("musixmatchToken")
+def lyrics_config():
+    """Restore lyrics provider config after a test mutates it."""
     old_order = cfg.config.get("lyricsProviderOrder")
-    with patch("lyrics.CONFIG_PATH", str(tmp_path / "config.json")):
-        yield cfg.config
-    if old_token is not None:
-        cfg.config["musixmatchToken"] = old_token
+    yield cfg.config
     if old_order is not None:
         cfg.config["lyricsProviderOrder"] = old_order

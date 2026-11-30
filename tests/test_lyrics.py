@@ -117,10 +117,10 @@ class TestKaraokeCacheRoundtrip:
         params = {"artist_name": "A", "track_name": "S", "album_name": "Al", "duration": 100}
         karaoke = json.dumps([{"startTime": 500, "endTime": 900, "words": [{"text": "yo", "time": 500}]}])
         with patch("lyrics.LYRICS_CACHE_DB", self.db_path):
-            lyrics.set_cached_lyrics(params, "[00:00.50]yo", "", False, karaoke, "musixmatch")
+            lyrics.set_cached_lyrics(params, "[00:00.50]yo", "", False, karaoke, "lrcred")
             row = lyrics.get_cached_lyrics(params)
         assert json.loads(row[3])[0]["words"][0]["text"] == "yo"
-        assert row[4] == "musixmatch"
+        assert row[4] == "lrcred"
 
     def test_row_without_karaoke(self) -> None:
         params = {"artist_name": "A", "track_name": "S", "album_name": "Al", "duration": 101}

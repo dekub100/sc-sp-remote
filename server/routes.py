@@ -359,8 +359,7 @@ async def obs_handler(request: web.Request) -> web.StreamResponse:
 
 
 async def handle_admin_config_get(request: web.Request) -> web.Response:
-    # Don't leak the musixmatch token to anyone who can read this endpoint.
-    return web.json_response({k: v for k, v in config.items() if k != "musixmatchToken"}, headers=_cors_headers(request))
+    return web.json_response(config, headers=_cors_headers(request))
 
 
 # key -> (min, max) inclusive; None = unbounded on that side
@@ -435,17 +434,6 @@ async def handle_admin_config_put(request: web.Request) -> web.Response:
         "updated": list(updates.keys()),
         "restartRequired": restart_required,
     }, headers=_cors_headers(request))
-
-
-async def handle_admin_mxm_token_refresh(request: web.Request) -> web.Response:
-    from lyrics import refresh_musixmatch_token
-    try:
-        token = await refresh_musixmatch_token()
-        logger.info("Admin: Musixmatch token refreshed")
-        return web.json_response({"status": "ok", "tokenPreview": token[:6] + "..."}, headers=_cors_headers(request))
-    except Exception as e:
-        logger.error(f"Admin: Musixmatch token refresh failed: {type(e).__name__}: {e}")
-        return web.json_response({"error": f"Token refresh failed: {e}"}, status=502, headers=_cors_headers(request))
 
 
 async def handle_admin_logs_list(request: web.Request) -> web.Response:

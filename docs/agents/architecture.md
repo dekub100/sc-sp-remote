@@ -20,7 +20,7 @@ OBS Widget (obs-script.js) ─────────────────�
                                          └─────────────────────┘
                                                     │
                                          ┌──────────┴──────────┐
-                                         │ Musixmatch + LRCLIB │
+                                         │ lrc.red + LRCLIB    │
                                          │  APIs (HTTPS)       │
                                          │  SQLite cache (local)│
                                          └─────────────────────┘
@@ -44,7 +44,7 @@ OBS Widget (obs-script.js) ─────────────────�
 - **Client-side color extraction** from album art via Canvas API
 - **Profanity filter**: base64-encoded word list (GitHub moderation safety)
 - **`/api/state` HTTP endpoint**: returns dual-source state (`spotify` + `soundcloud` blocks) with pre-formatted `progressFmt`/`durationFmt`
-- **Security gates**: `security_middleware` (Host allowlist against DNS rebinding, same-origin check for state-changing requests, `/api/admin` loopback-only), WebSocket origin allowlist (`_is_foreign_web_origin`), 256 KB inbound WS frame cap (`MAX_WS_MESSAGE_BYTES`), `musixmatchToken` redacted from admin config GET, lyric text HTML-escaped before innerHTML
+- **Security gates**: `security_middleware` (Host allowlist against DNS rebinding, same-origin check for state-changing requests, `/api/admin` loopback-only), WebSocket origin allowlist (`_is_foreign_web_origin`), 256 KB inbound WS frame cap (`MAX_WS_MESSAGE_BYTES`), lyric text HTML-escaped before innerHTML
 - **CORS is browser read permission, not a security gate**: `allowedOrigins` only adds `Access-Control-Allow-Origin` to `/api/config` and the admin responses. `/api/state` sends no CORS header, so it stays same-origin-only; `"*"` never opens the WebSocket gate
 
 

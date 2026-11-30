@@ -432,6 +432,11 @@ input[type="range"] {
   padding: 0.35rem 0 0.5rem;
 }
 
+.lyrics-source a {
+  color: inherit;
+  text-decoration: underline;
+}
+
 .lyrics-source.hidden {
   display: none;
 }

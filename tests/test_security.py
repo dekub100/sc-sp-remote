@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import MagicMock
 
 import config as cfg
 import pytest
@@ -17,7 +17,11 @@ class TestSecurityMiddleware:
         app = web.Application(middlewares=[routes.security_middleware])
         app.router.add_get('/api/state', routes.handle_state)
         app.router.add_get('/api/admin/config', routes.handle_admin_config_get)
-        app.router.add_post('/api/admin/lyrics/musixmatch-token', routes.handle_admin_mxm_token_refresh)
+
+        async def admin_post(request):
+            return web.json_response({"ok": True})
+
+        app.router.add_post('/api/admin/test', admin_post)
         app.router.add_get('/ws', routes.websocket_handler)
         async with TestClient(TestServer(app)) as client:
             yield client
@@ -47,10 +51,7 @@ class TestSecurityMiddleware:
         assert resp.status == 200
 
     async def test_cross_site_post_is_rejected_before_handler(self, tc) -> None:
-        with patch("lyrics.refresh_musixmatch_token", new_callable=AsyncMock) as refresh:
-            resp = await tc.post('/api/admin/lyrics/musixmatch-token',
-                                 headers={"Origin": "https://evil.example"})
-            refresh.assert_not_called()
+        resp = await tc.post('/api/admin/test', headers={"Origin": "https://evil.example"})
         assert resp.status == 403
 
     async def test_cross_site_put_is_rejected(self, tc) -> None:
@@ -60,20 +61,18 @@ class TestSecurityMiddleware:
         assert cfg.config["port"] != 9999
 
     async def test_sec_fetch_site_cross_site_is_rejected(self, tc) -> None:
-        resp = await tc.post('/api/admin/lyrics/musixmatch-token',
+        resp = await tc.post('/api/admin/test',
                              headers={"Origin": f"http://127.0.0.1:{tc.server.port}",
                                       "Sec-Fetch-Site": "cross-site"})
         assert resp.status == 403
 
     async def test_same_origin_post_is_allowed(self, tc) -> None:
         origin = f"http://127.0.0.1:{tc.server.port}"
-        with patch("lyrics.refresh_musixmatch_token", new_callable=AsyncMock, return_value="abcdef"):
-            resp = await tc.post('/api/admin/lyrics/musixmatch-token', headers={"Origin": origin})
+        resp = await tc.post('/api/admin/test', headers={"Origin": origin})
         assert resp.status == 200
 
     async def test_native_client_without_origin_is_allowed(self, tc) -> None:
-        with patch("lyrics.refresh_musixmatch_token", new_callable=AsyncMock, return_value="abcdef"):
-            resp = await tc.post('/api/admin/lyrics/musixmatch-token')
+        resp = await tc.post('/api/admin/test')
         assert resp.status == 200
 
     def test_admin_peer_must_be_loopback(self) -> None:

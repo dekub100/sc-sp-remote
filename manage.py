@@ -7,7 +7,6 @@ Usage:
     python manage.py install [spicetify|soundcloud]             Install extensions/plugins
     python manage.py service {install|update|start|stop|restart|remove}
                                                                 Windows service management
-    python manage.py musixmatch-token                           Refresh Musixmatch lyrics token
 
 Examples:
     python manage.py dev --port 7777        Dev server on custom port
@@ -17,7 +16,6 @@ Examples:
 
 import argparse
 import ctypes
-import json
 import os
 import platform
 import shutil
@@ -124,22 +122,24 @@ def cmd_run(args):
 # --- dev ----------------------------------------------------------------------
 
 def _write_dev_config(port, host):
+    """Write the dev config from the user config, with code defaults filled in.
+
+    Goes through the server's own loader so dev gets the same defaults and
+    merging as production. A plain copy of the user config would carry stale
+    keys and skip any new defaults.
+    """
     os.makedirs(DEV_DATA_DIR, exist_ok=True)
-    base = {}
-    for source in (PROD_CONFIG_PATH, DEFAULT_CONFIG_PATH):
-        if os.path.exists(source):
-            try:
-                with open(source) as f:
-                    base = json.load(f)
-                break
-            except (json.JSONDecodeError, OSError):
-                pass
+    server_dir = os.path.join(PROJECT_ROOT, "server")
+    if server_dir not in sys.path:
+        sys.path.insert(0, server_dir)
+    from config import load_config, write_json_atomic
+
+    base = load_config(DEFAULT_CONFIG_PATH, PROD_CONFIG_PATH)
     base["port"] = port
     base["host"] = host
     base["logLevel"] = "DEBUG"
     base.pop("_devMode", None)
-    with open(DEV_CONFIG_PATH, "w") as f:
-        json.dump(base, f, indent=2)
+    write_json_atomic(DEV_CONFIG_PATH, base)
 
 
 def _start_server(port, host, dev_config_path):
@@ -309,57 +309,6 @@ def cmd_install(args):
         print("Done! Start the server with: python manage.py run")
 
 
-# --- musixmatch token ---------------------------------------------------------
-
-def cmd_musixmatch_token(args):
-    """Refresh the Musixmatch usertoken.
-
-    Prefers the running server's admin endpoint (refreshes the live in-memory
-    token); falls back to fetching directly + persisting to config.json when
-    the server is down (picked up on next server start).
-    """
-    port, host = 8888, "127.0.0.1"
-    for source in (PROD_CONFIG_PATH, DEFAULT_CONFIG_PATH):
-        try:
-            with open(source) as f:
-                cfg = json.load(f)
-            port, host = cfg.get("port", port), cfg.get("host", host)
-            break
-        except (OSError, json.JSONDecodeError):
-            continue
-
-    url = f"http://{host}:{port}/api/admin/lyrics/musixmatch-token"
-    print(f"Asking running server ({url})...")
-    try:
-        import urllib.request
-        req = urllib.request.Request(url, method="POST", data=b"")
-        with urllib.request.urlopen(req, timeout=30) as resp:
-            body = json.load(resp)
-        print(f"SUCCESS: Token refreshed on running server ({body.get('tokenPreview', '?')})")
-        return
-    except Exception as e:
-        print(f"Server not reachable ({type(e).__name__}), refreshing directly instead...")
-
-    server_dir = os.path.join(PROJECT_ROOT, "server")
-    sys.path.insert(0, server_dir)
-    try:
-        import asyncio
-
-        import lyrics
-
-        async def _refresh() -> str:
-            try:
-                return await lyrics.refresh_musixmatch_token()
-            finally:
-                await lyrics._close_session()
-
-        token = asyncio.run(_refresh())
-        print(f"SUCCESS: New token fetched and saved to the user config ({token[:6]}...)")
-        print("Restart the server if it is currently running so it picks up the new token.")
-    except Exception as e:
-        sys.exit(f"ERROR: Could not refresh Musixmatch token: {type(e).__name__}: {e}")
-
-
 # --- service (Windows only) ---------------------------------------------------
 
 # Class must exist at module level: the pywin32 service host imports this
@@ -527,7 +476,6 @@ Examples:
   python manage.py dev --no-reload         Dev server without auto-reload
   python manage.py install                 Install both extensions
   python manage.py service install         Install + start Windows service
-  python manage.py musixmatch-token        Refresh Musixmatch lyrics token
 """,
     )
     sub = parser.add_subparsers(dest="cmd")
@@ -552,9 +500,6 @@ Examples:
     p_service = sub.add_parser("service", help=f"Windows service management ({', '.join(SERVICE_COMMANDS)})")
     p_service.add_argument("action", choices=SERVICE_COMMANDS)
     p_service.set_defaults(func=cmd_service)
-
-    p_mxm = sub.add_parser("musixmatch-token", help="Refresh the Musixmatch lyrics token")
-    p_mxm.set_defaults(func=cmd_musixmatch_token)
 
     args = parser.parse_args(argv)
 

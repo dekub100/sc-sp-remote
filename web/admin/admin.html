@@ -110,7 +110,7 @@
                   min="5"
                   max="120"
                 />
-                <p class="field-note">seconds before lrclib gives up</p>
+                <p class="field-note">seconds before a lyrics provider gives up</p>
               </div>
               <div class="field">
                 <span class="field-key">enable lyrics fetching</span>
@@ -131,22 +131,9 @@
                   type="text"
                   id="cfg-provider-order"
                   name="lyricsProviderOrder"
-                  placeholder="musixmatch, lrclib"
+                  placeholder="lrcred, lrclib"
                 />
                 <p class="field-note">comma separated, tried in order</p>
-              </div>
-              <div class="field">
-                <span class="field-key">musixmatch token</span>
-                <button
-                  type="button"
-                  id="mxm-token-btn"
-                  class="btn ghost"
-                >
-                  refresh token
-                </button>
-                <p class="field-note">
-                  fetched automatically, refresh if auto-renewal breaks
-                </p>
               </div>
             </div>
           </section>

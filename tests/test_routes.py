@@ -169,13 +169,12 @@ class TestAdminConfigPut:
         assert resp.status == 200
         assert cfg.config["allowedOrigins"] == ["http://localhost:3000"]
 
-    async def test_config_get_redacts_token(self, client) -> None:
-        cfg.config["musixmatchToken"] = "secret-token-123"
+    async def test_config_get_returns_all_fields(self, client) -> None:
         resp = await client.get('/api/admin/config')
         assert resp.status == 200
         data = await resp.json()
-        assert "musixmatchToken" not in data
-        assert "port" in data  # other fields still present
+        assert data["port"] == cfg.config["port"]
+        assert data["lyricsProviderOrder"] == cfg.config["lyricsProviderOrder"]
 
     async def test_allowed_origins_not_list(self, client) -> None:
         orig = cfg.config["allowedOrigins"].copy()

@@ -4,12 +4,11 @@ import asyncio
 import json
 import re
 import sqlite3
-import uuid
 from typing import Any, Optional
 
 import aiohttp
 from broadcast import broadcast_lyrics_update
-from config import CONFIG_PATH, LYRICS_CACHE_DB, config
+from config import LYRICS_CACHE_DB, config
 from log import logger
 from state import state
 
@@ -21,7 +20,7 @@ _session: aiohttp.ClientSession | None = None
 def _get_session() -> aiohttp.ClientSession:
     global _session
     if _session is None:
-        _session = aiohttp.ClientSession(headers={"User-Agent": "ScSpRemote/1.0"})
+        _session = aiohttp.ClientSession(headers={"User-Agent": LYRICS_USER_AGENT})
     return _session
 
 
@@ -50,211 +49,256 @@ async def _close_session() -> None:
         _session = None
 
 
-# --- Musixmatch provider ---
+# --- lrc.red provider ---
 
-MXM_BASE_URL: str = "https://apic-appmobile.musixmatch.com/ws/1.1"
-MXM_APP_ID: str = "mac-ios-v2.0"
-_MXM_HEADERS: dict[str, str] = {
-    "Host": "apic-appmobile.musixmatch.com",
-    "x-mxm-app-version": "10.1.1",
-    "X-User-Agent": "Musixmatch/2025120901 CFNetwork/3860.300.31 Darwin/25.2.0",
-    "Accept-Language": "en-US,en;q=0.9",
-    "Accept": "application/json",
-}
-_mxm_guid: str | None = None
+LRCRED_BASE_URL: str = "https://lrc.red"
+# lrc.red's terms ask clients to identify themselves with a contactable
+# User-Agent. Keep the link and contact address in sync with the repo.
+LYRICS_USER_AGENT: str = (
+    "ScSpRemote/3.1.0 (+https://github.com/dekub100/sc-sp-remote; github@dekub.eu)"
+)
+# Search hits are ranked client-side; a hit must line up on artist or duration
+# within this window before its LRC is trusted.
+LRCRED_MAX_DURATION_DELTA_SECONDS: float = 5.0
+
+_LRC_LINE_TAG: re.Pattern[str] = re.compile(r"\[(\d+):(\d+)(?:[.,](\d+))?\]")
+_LRC_WORD_TAG: re.Pattern[str] = re.compile(r"<(\d+):(\d+)(?:[.,](\d+))?>")
+# lrc.red's search index has no standalone "with" token for normal titles, but
+# its query parser still requires every token, so queries containing it return
+# zero results. Whole-word matching keeps "without" and "within" intact.
+_WITH_WORD: re.Pattern[str] = re.compile(r"\bwith\b", re.IGNORECASE)
 
 
-def _write_config_to_disk() -> None:
-    with open(CONFIG_PATH, "w") as f:
-        json.dump(config, f, indent=2)
-
-
-def _get_mxm_timeout() -> aiohttp.ClientTimeout:
+def _get_lyrics_timeout() -> aiohttp.ClientTimeout:
     return aiohttp.ClientTimeout(total=config.get("lyricsFetchTimeoutSeconds", 15))
 
 
-async def _mxm_fetch_token() -> str:
-    global _mxm_guid
-    if _mxm_guid is None:
-        _mxm_guid = str(uuid.uuid4()).upper()
-    async with _get_session().get(
-        f"{MXM_BASE_URL}/token.get",
-        params={"app_id": MXM_APP_ID, "guid": _mxm_guid, "format": "json"},
-        headers=_MXM_HEADERS,
-        timeout=_get_mxm_timeout(),
-    ) as resp:
-        data: dict[str, Any] = await resp.json(content_type=None)
-    header: dict[str, Any] = _as_dict(data.get("message", {})).get("header", {})
-    body: dict[str, Any] = _as_dict(_as_dict(data.get("message", {})).get("body"))
-    token: str = body.get("user_token", "") or ""
-    if header.get("status_code") != 200 or not token:
-        raise RuntimeError(f"token.get failed ({header.get('status_code')}: {header.get('hint', 'no hint')})")
-    config["musixmatchToken"] = token
-    try:
-        _write_config_to_disk()
-    except OSError as e:
-        logger.warning(f"Lyrics: Could not persist Musixmatch token: {e}")
-    return token
+def _lrc_tag_ms(match: re.Match[str]) -> int:
+    """Convert an LRC timestamp match to milliseconds."""
+    minutes: int = int(match.group(1))
+    seconds: int = int(match.group(2))
+    fraction: str = match.group(3) or "0"
+    if len(fraction) == 1:
+        millis: int = int(fraction) * 100
+    elif len(fraction) == 2:
+        millis = int(fraction) * 10
+    else:
+        millis = int(fraction[:3])
+    return (minutes * 60 + seconds) * 1000 + millis
 
 
-async def refresh_musixmatch_token() -> str:
-    """Force-fetch a fresh usertoken (manual refresh entry point)."""
-    logger.info("Lyrics: Refreshing Musixmatch token")
-    return await _mxm_fetch_token()
+def _format_lrc_timestamp(time_ms: int) -> str:
+    minutes, remainder = divmod(max(0, time_ms), 60_000)
+    seconds, millis = divmod(remainder, 1000)
+    return f"[{minutes:02d}:{seconds:02d}.{millis // 10:02d}]"
 
 
-async def _get_mxm_token(force: bool = False) -> str:
-    token: str = config.get("musixmatchToken", "") or ""
-    if token and not force:
-        return token
-    return await _mxm_fetch_token()
-
-
-async def _mxm_get(path: str, params: dict[str, Any]) -> Optional[dict[str, Any]]:
-    """GET a Musixmatch endpoint; auto-refreshes the token once on auth failure."""
-    # ponytail: reactive-only token refresh; add a proactive expiry check if
-    # tokens start expiring mid-session instead of at first 401.
-    for attempt in range(2):
-        try:
-            params["usertoken"] = await _get_mxm_token(force=attempt > 0)
-        except Exception as e:
-            logger.warning(f"Lyrics: Musixmatch token fetch failed: {type(e).__name__}: {e}")
-            return None
-        try:
-            async with _get_session().get(
-                f"{MXM_BASE_URL}/{path}",
-                params=params,
-                headers=_MXM_HEADERS,
-                timeout=_get_mxm_timeout(),
-            ) as resp:
-                data: dict[str, Any] = await resp.json(content_type=None)
-        except Exception as e:
-            logger.warning(f"Lyrics: Musixmatch request failed ({path}): {type(e).__name__}: {e}")
-            return None
-        header: dict[str, Any] = data.get("message", {}).get("header", {})
-        if header.get("status_code") == 401 or "auth" in str(header.get("hint", "")).lower():
-            logger.info("Lyrics: Musixmatch token rejected, refreshing and retrying once")
+def _parse_lrc_words(body: str, line_start_ms: int) -> list[dict[str, Any]]:
+    """Parse enhanced-LRC word tags (<mm:ss.xx>) into karaoke words."""
+    matches = list(_LRC_WORD_TAG.finditer(body))
+    if not matches:
+        return []
+    words: list[dict[str, Any]] = []
+    leading: str = body[: matches[0].start()]
+    if leading.strip():
+        words.append({"text": leading, "time": line_start_ms})
+    for i, match in enumerate(matches):
+        end: int = matches[i + 1].start() if i + 1 < len(matches) else len(body)
+        text: str = body[match.end():end]
+        if not text:
             continue
-        return data
-    return None
+        if not text.strip() and words:
+            # A separator-only tag belongs to the word before it.
+            words[-1]["text"] += text
+            continue
+        words.append({"text": text, "time": _lrc_tag_ms(match)})
+    return words
 
 
-def _parse_richsync(richsync_body: str) -> list[dict[str, Any]]:
-    """Parse MXM richsync JSON into absolute-time karaoke lines.
+def _parse_lrcred_lrc(lrc_text: str) -> tuple[str, str, list[dict[str, Any]]]:
+    """Split lrc.red LRC into (synced_raw, plain, karaoke).
 
-    Shape: [{startTime, endTime, words: [{text, time}]}] where word times are
-    absolute ms offsets into the track.
+    lrc.red serves line-timed LRC and, for word-synced tracks, enhanced LRC
+    with inline <mm:ss.xx> tags. Untimed tracks come back as plain text.
     """
-    karaoke: list[dict[str, Any]] = []
-    for line in json.loads(richsync_body):
-        start_ms: int = round(line["ts"] * 1000)
-        end_ms: int = round(line["te"] * 1000)
-        raw_words: list[dict[str, Any]] = line.get("l", [])
-        words: list[dict[str, Any]] = []
-        for i, w in enumerate(raw_words):
-            word_start: int = start_ms + round(w.get("o", 0) * 1000)
-            next_start: int = start_ms + round(raw_words[i + 1]["o"] * 1000) if i + 1 < len(raw_words) else end_ms
-            words.append({"text": w.get("c", ""), "time": min(word_start, next_start)})
-        karaoke.append({"startTime": start_ms, "endTime": end_ms, "words": words})
-    return karaoke
-
-
-def _subtitle_to_lrc(subtitle_body: str) -> str:
-    """Convert MXM subtitle JSON ([{text, time:{total}}]) to LRC text so it fits the existing cache/parser."""
-    lrc_lines: list[str] = []
-    for line in json.loads(subtitle_body):
-        total: float = float(line["time"]["total"])
-        minutes: int = int(total // 60)
-        seconds: float = total - minutes * 60
-        text: str = str(line.get("text", ""))
-        lrc_lines.append(f"[{minutes:02d}:{seconds:05.2f}]{text}")
-    return "\n".join(lrc_lines)
-
-
-def _as_dict(value: Any) -> dict[str, Any]:
-    """Musixmatch returns [] instead of {} for empty bodies; coerce so .get() chains are safe."""
-    return value if isinstance(value, dict) else {}
-
-
-async def _fetch_musixmatch(params: dict[str, Any], duration_ms: int) -> Optional[dict[str, Any]]:
-    """Fetch lyrics from Musixmatch. Returns normalized result dict or None to fall through."""
-    durr: float = duration_ms / 1000
-    macro_data: Optional[dict[str, Any]] = await _mxm_get("macro.subtitles.get", {
-        "app_id": MXM_APP_ID,
-        "format": "json",
-        "namespace": "lyrics_richsynched",
-        "subtitle_format": "mxm",
-        "q_album": params["album_name"],
-        "q_artist": params["artist_name"],
-        "q_artists": params["artist_name"],
-        "q_track": params["track_name"],
-        "q_duration": durr,
-        "f_subtitle_length": max(1, round(durr)),
-        "part": "track_lyrics_translation_status,track_structure",
-    })
-    if macro_data is None:
-        return None
-    try:
-        macro_calls: dict[str, Any] = _as_dict(_as_dict(_as_dict(macro_data["message"])["body"])["macro_calls"])
-        matcher_header: dict[str, Any] = _as_dict(_as_dict(macro_calls["matcher.track.get"])["message"])["header"]
-        if matcher_header.get("status_code") != 200:
-            logger.info(f"Lyrics: Musixmatch matcher failed ({matcher_header.get('mode')})")
-            return None
-        meta: dict[str, Any] = _as_dict(_as_dict(macro_calls["matcher.track.get"])["message"])["body"]
-    except (KeyError, TypeError):
-        return None
-
-    track: dict[str, Any] = meta.get("track", {})
-    instrumental: bool = bool(track.get("instrumental", False))
-    lyrics_section: dict[str, Any] = _as_dict(
-        _as_dict(_as_dict(_as_dict(macro_calls.get("track.lyrics.get"))["message"])["body"]).get("lyrics", {})
-    )
-    if lyrics_section.get("restricted"):
-        logger.info("Lyrics: Musixmatch lyrics restricted, falling through")
-        return None
-
-    synced_raw: str = ""
-    subtitle_list: list[Any] = (
-        _as_dict(_as_dict(_as_dict(macro_calls.get("track.subtitles.get"))["message"])["body"]).get("subtitle_list", []) or []
-    )
-    subtitle: dict[str, Any] = subtitle_list[0].get("subtitle", {}) if subtitle_list else {}
-    if track.get("has_subtitles") and subtitle.get("subtitle_body"):
-        try:
-            synced_raw = _subtitle_to_lrc(subtitle["subtitle_body"])
-        except (KeyError, TypeError, ValueError):
-            synced_raw = ""
-
-    plain: str = ""
-    if not synced_raw and (track.get("has_lyrics") or track.get("has_lyrics_crowd")) and lyrics_section.get("lyrics_body"):
-        plain = lyrics_section["lyrics_body"]
-
-    if instrumental:
-        synced_raw = ""
-        plain = ""
-    elif not synced_raw and not plain:
-        return None
-
-    karaoke: list[dict[str, Any]] = []
-    if track.get("has_richsync") and not instrumental:
-        richsync_data = await _mxm_get("track.richsync.get", {
-            "app_id": MXM_APP_ID,
-            "format": "json",
-            "subtitle_format": "mxm",
-            "commontrack_id": track.get("commontrack_id"),
-            "f_subtitle_length": track.get("track_length", max(1, round(durr))),
-            "q_duration": track.get("track_length", max(1, round(durr))),
+    timed: list[dict[str, Any]] = []
+    plain_lines: list[str] = []
+    for raw_line in lrc_text.lstrip("\ufeff").splitlines():
+        line: str = raw_line.strip()
+        if not line:
+            continue
+        match: Optional[re.Match[str]] = _LRC_LINE_TAG.match(line)
+        if not match:
+            # Metadata ([ti:...], [ar:...]) is not lyrics; anything else is plain.
+            if line.startswith("[") and line.endswith("]"):
+                continue
+            plain_lines.append(line)
+            continue
+        start_ms: int = _lrc_tag_ms(match)
+        body: str = line[match.end():]
+        text: str = _LRC_WORD_TAG.sub("", body).strip()
+        if not text:
+            continue
+        timed.append({
+            "start_ms": start_ms,
+            "text": text,
+            "words": _parse_lrc_words(body, start_ms),
         })
-        richsync_body: str = (
-            _as_dict(_as_dict(_as_dict(richsync_data.get("message"))["body"])["richsync"]).get("richsync_body", "")
-            if richsync_data else ""
-        )
-        if richsync_body:
-            try:
-                karaoke = _parse_richsync(richsync_body)
-            except (KeyError, TypeError, ValueError) as e:
-                logger.warning(f"Lyrics: Failed to parse richsync: {e}")
 
-    return {"synced_raw": synced_raw, "plain": plain, "instrumental": instrumental, "karaoke": karaoke, "provider": "musixmatch"}
+    if not timed:
+        return "", "\n".join(plain_lines), []
+
+    synced_raw: str = "\n".join(_format_lrc_timestamp(item["start_ms"]) + item["text"] for item in timed)
+    karaoke: list[dict[str, Any]] = []
+    if any(item["words"] for item in timed):
+        for i, item in enumerate(timed):
+            end_ms: int = timed[i + 1]["start_ms"] if i + 1 < len(timed) else item["start_ms"] + 5000
+            words: list[dict[str, Any]] = item["words"] or [{"text": item["text"], "time": item["start_ms"]}]
+            karaoke.append({"startTime": item["start_ms"], "endTime": end_ms, "words": words})
+    return synced_raw, "", karaoke
+
+
+def _normalize_match_text(value: str) -> str:
+    """Fold a title/artist for fuzzy comparison, keeping non-Latin scripts."""
+    text: str = (value or "").casefold().replace("&", " and ")
+    text = re.sub(r"\([^)]*\)|\[[^\]]*\]", " ", text)
+    text = re.sub(r"\b(feat\.?|ft\.?|featuring)\b.*$", " ", text)
+    return " ".join("".join(ch if ch.isalnum() else " " for ch in text).split())
+
+
+def _token_overlap(left: str, right: str) -> float:
+    a, b = set(left.split()), set(right.split())
+    if not a or not b:
+        return 0.0
+    return len(a & b) / min(len(a), len(b))
+
+
+def _title_match_score(want: str, got: str) -> int:
+    if not want or not got:
+        return 0
+    if want == got:
+        return 6
+    if want in got or got in want:
+        return 4
+    return 3 if _token_overlap(want, got) >= 0.75 else 0
+
+
+def _artist_match_score(want: str, got: str) -> int:
+    if not want or not got:
+        return 0
+    if want == got:
+        return 4
+    if want in got or got in want:
+        return 3
+    return 2 if _token_overlap(want, got) >= 0.75 else 0
+
+
+def _pick_lrcred_hit(
+    hits: list[Any],
+    params: dict[str, Any],
+    duration_ms: int,
+) -> Optional[dict[str, Any]]:
+    """Pick the search hit that best matches the playing track.
+
+    lrc.red has no structured artist+track+duration lookup, so title, artist
+    and duration are scored locally. A title match alone is not enough: the
+    artist or the duration has to line up too, otherwise a cover or live
+    version wins on title alone.
+    """
+    want_title: str = _normalize_match_text(params["track_name"])
+    want_artist: str = _normalize_match_text(params["artist_name"])
+    want_album: str = _normalize_match_text(params["album_name"])
+    want_duration: float = duration_ms / 1000
+    best: Optional[dict[str, Any]] = None
+    best_score: int = 0
+    for hit in hits:
+        if not isinstance(hit, dict) or not hit.get("isrc"):
+            continue
+        title_score: int = _title_match_score(want_title, _normalize_match_text(hit.get("title", "")))
+        if title_score == 0:
+            continue
+        artist_score: int = _artist_match_score(want_artist, _normalize_match_text(hit.get("artist", "")))
+        hit_duration: Any = hit.get("duration")
+        duration_delta: Optional[float] = None
+        if isinstance(hit_duration, (int, float)) and hit_duration > 0:
+            duration_delta = abs(float(hit_duration) - want_duration)
+        if artist_score == 0 and (duration_delta is None or duration_delta > LRCRED_MAX_DURATION_DELTA_SECONDS):
+            continue
+        score: int = title_score + artist_score
+        if duration_delta is not None:
+            if duration_delta <= 2:
+                score += 3
+            elif duration_delta <= LRCRED_MAX_DURATION_DELTA_SECONDS:
+                score += 1
+            elif duration_delta > 15:
+                score -= 2
+        if want_album and _normalize_match_text(hit.get("album", "")) == want_album:
+            score += 1
+        if score > best_score:
+            best, best_score = hit, score
+    return best if best_score >= 5 else None
+
+
+def _without_with(query: str) -> str:
+    """Drop the standalone word "with" from an lrc.red search query.
+
+    lrc.red's index does not contain "with" for normal titles, yet its query
+    parser still requires every token, so a query containing it matches
+    nothing. Removing it aligns the query with the index. Whole-word matching
+    keeps "without" and "within" intact.
+    """
+    return " ".join(_WITH_WORD.sub(" ", query).split())
+
+
+async def _search_lrcred(session: aiohttp.ClientSession, query: str) -> Optional[list[Any]]:
+    """Run one lrc.red search. None means the request failed, [] means no hits."""
+    async with session.get(
+        f"{LRCRED_BASE_URL}/search.json",
+        params={"q": query},
+        timeout=_get_lyrics_timeout(),
+    ) as resp:
+        if resp.status != 200:
+            logger.warning(f"Lyrics: lrc.red search returned status {resp.status}")
+            return None
+        data: Any = await resp.json(content_type=None)
+    if isinstance(data, dict) and isinstance(data.get("hits"), list):
+        return data["hits"]
+    return []
+
+
+async def _fetch_lrcred(params: dict[str, Any], duration_ms: int) -> Optional[dict[str, Any]]:
+    """Fetch lyrics from lrc.red. Returns normalized result dict or None to fall through."""
+    session = _get_session()
+    query: str = " ".join(part for part in (params["track_name"], params["artist_name"]) if part)
+    hits = await _search_lrcred(session, query)
+    if hits is None:
+        return None
+    hit: Optional[dict[str, Any]] = _pick_lrcred_hit(hits, params, duration_ms)
+    if hit is None:
+        fallback_query: str = _without_with(query)
+        if fallback_query and fallback_query != query:
+            logger.info(f"Lyrics: lrc.red retrying without 'with' ({fallback_query!r})")
+            fallback_hits = await _search_lrcred(session, fallback_query)
+            if fallback_hits:
+                hit = _pick_lrcred_hit(fallback_hits, params, duration_ms)
+    if hit is None:
+        logger.info("Lyrics: lrc.red had no confident match")
+        return None
+
+    isrc: str = str(hit["isrc"])
+    async with session.get(
+        f"{LRCRED_BASE_URL}/s/{isrc}.lrc",
+        timeout=_get_lyrics_timeout(),
+    ) as resp:
+        if resp.status != 200:
+            logger.info(f"Lyrics: lrc.red has no LRC for {isrc} ({resp.status})")
+            return None
+        lrc_text: str = await resp.text()
+
+    synced_raw, plain, karaoke = _parse_lrcred_lrc(lrc_text)
+    if not synced_raw and not plain:
+        return None
+    return {"synced_raw": synced_raw, "plain": plain, "instrumental": False, "karaoke": karaoke, "provider": "lrcred"}
 
 
 async def _fetch_lrclib(params: dict[str, Any], duration_ms: int) -> Optional[dict[str, Any]]:
@@ -262,7 +306,7 @@ async def _fetch_lrclib(params: dict[str, Any], duration_ms: int) -> Optional[di
     async with session.get(
         "https://lrclib.net/api/get",
         params=params,
-        timeout=_get_mxm_timeout(),
+        timeout=_get_lyrics_timeout(),
     ) as resp:
         if resp.status != 200:
             if resp.status != 404:
@@ -409,11 +453,11 @@ async def fetch_and_broadcast_lyrics(track_uri: str, track_name: str, artist_nam
 
     result: Optional[dict[str, Any]] = None
     try:
-        provider_order: list[str] = config.get("lyricsProviderOrder") or ["lrclib"]
+        provider_order: list[str] = config.get("lyricsProviderOrder") or ["lrcred", "lrclib"]
         for provider in provider_order:
             try:
-                if provider == "musixmatch":
-                    result = await _fetch_musixmatch(params, duration_ms)
+                if provider == "lrcred":
+                    result = await _fetch_lrcred(params, duration_ms)
                 elif provider == "lrclib":
                     result = await _fetch_lrclib(params, duration_ms)
                 else:

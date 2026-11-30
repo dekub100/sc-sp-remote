@@ -14,22 +14,22 @@ def register_client(ws: AsyncMock, client_type: str) -> AsyncMock:
     return ws
 
 
-class FakeMxmResponse:
+class FakeResponse:
     """Stands in for the aiohttp response object returned by lyrics._get_session()."""
 
-    def __init__(self, payload: dict[str, Any]):
-        self._payload = payload
+    def __init__(self, status: int = 200, payload: Any = None, text: str = ""):
+        self.status = status
+        self._payload = {} if payload is None else payload
+        self._text = text
 
-    async def json(self, content_type: Any = None) -> dict[str, Any]:
+    async def json(self, content_type: Any = None) -> Any:
         return self._payload
 
-    async def __aenter__(self) -> "FakeMxmResponse":
+    async def text(self, encoding: Any = None, errors: Any = None) -> str:
+        return self._text
+
+    async def __aenter__(self) -> "FakeResponse":
         return self
 
     async def __aexit__(self, *args: Any) -> bool:
         return False
-
-
-def mxm_header(status_code: int, hint: str = "") -> dict[str, Any]:
-    """A Musixmatch response envelope with the given header status."""
-    return {"message": {"header": {"status_code": status_code, "hint": hint}, "body": {}}}
